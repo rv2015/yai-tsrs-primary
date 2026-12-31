@@ -7,8 +7,8 @@ const Slide = ({ label, value, set, min, max, step = 1, show }) => <label classN
 
 export function Receipt({ type, amount }) {
   const t = TYPES[type];
-  return <div className="receipt"><h3>Where {usd(amount)} goes</h3><ul>{t.split.map(([n, p]) => <li key={n} className={n === 'Profit' ? 'sum' : ''}><span>{n}</span><b>{usd((amount * p) / 100, amount * p < 1000 ? 2 : 0)}</b><i><u style={{ width: `${p}%`, background: n === 'Profit' ? 'var(--c2)' : 'var(--c1)' }} /></i></li>)}</ul>
-    <p className="fine">A typical split for {t.label.toLowerCase()}, rounded for learning. Every real company is different.</p></div>;
+  return <div className="receipt"><h3>Where {usd(amount)} goes</h3><ul>{t.split.map(([n, p]) => <li key={n} className={n === 'Profit' ? 'sum' : ''} style={{ '--p': `${p}%` }}><span>{n}</span><b>{usd((amount * p) / 100, 2)}</b></li>)}</ul>
+    <p className="fine">Typical for {t.label.toLowerCase()}, rounded for learning. Every real company is different.</p></div>;
 }
 
 export function SliceLab({ company }) {
