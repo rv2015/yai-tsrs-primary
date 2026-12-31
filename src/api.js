@@ -1,4 +1,6 @@
-import { analyze } from '../shared/analysis.js';
+import { aiSummary, analyze } from '../shared/analysis.js';
+import { profitShare, TYPES } from '../shared/business.js';
+import { SYSTEM } from '../shared/coach-prompt.js';
 import { demoData } from '../shared/demo.js';
 
 export const PREVIEW = import.meta.env.MODE === 'preview';
@@ -9,10 +11,24 @@ async function call(path, body) {
   if (!res.ok) throw new Error(json.error || 'Something went wrong. Please try again.');
   return json;
 }
-export const getStatus = () => (PREVIEW ? Promise.resolve({ plaid: false, ai: false, linked: false }) : call('/api/status'));
+// In the claude.ai preview there is no server, so the coach asks Claude through the page itself.
+const getSample = () => Promise.race([Promise.resolve(window.claude?.use?.('sample')).catch(() => null), new Promise((r) => setTimeout(r, 65000, null))]);
+let sample = null;
+export const getStatus = async () => {
+  if (!PREVIEW) return call('/api/status');
+  return { plaid: false, ai: false, linked: false };
+};
+export const previewAI = async () => Boolean(PREVIEW && (sample = sample || await getSample()));
 export const getAnalysis = () => (PREVIEW ? Promise.resolve(analyze(demoData())) : call('/api/analysis'));
 export const disconnect = () => call('/api/disconnect', {});
-export const askCoach = (messages) => call('/api/coach', { consent: true, messages }).then((r) => r.answer);
+export async function askCoach(a, messages) {
+  if (!PREVIEW) return (await call('/api/coach', { consent: true, messages })).answer;
+  const talk = messages.map((m) => `${m.role === 'user' ? 'Learner' : 'Coach'}: ${m.content}`).join('\n\n');
+  try {
+    const { text } = await sample(`${SYSTEM}\n\nLearner's rounded monthly data (US dollars): ${JSON.stringify(aiSummary(a))}\n\nConversation so far:\n${talk}\n\nWrite only the coach's next reply.`, { cache: false });
+    return text.replace(/\s*—\s*/g, ', ');
+  } catch (e) { throw new Error(e?.code === 'rate_limited' ? 'The coach needs a short break. Try again in a minute.' : 'The coach could not answer. Please try again.'); }
+}
 
 const LINK = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
 const loadLink = () => new Promise((ok, no) => {
@@ -38,10 +54,9 @@ export async function connectBank() {
 // Used when no AI model is configured. Shown to the learner as built-in tips, not as AI.
 export function builtInTip(q, a) {
   const t = q.toLowerCase();
-  const debt = a.cardDebt > 0;
-  if (/debt|card|interest|loan/.test(t)) return debt ? `You owe about $${a.cardDebt} on cards. Paying it down gives you a certain saving equal to the interest rate, so it usually comes before investing. Try adding a fixed extra amount on payday.` : 'You have no card debt in this data. Paying cards in full each month keeps it that way.';
-  if (/emergency|safety|fund\b(?!s)/.test(t) && !/index/.test(t)) return `Your cash covers about ${a.runway} months of needs. A common target is three to six months, which would be $${a.needs * 3} to $${a.needs * 6} for you. Start with one month.`;
-  if (/start|invest|index|stock|share/.test(t)) return `First steps in order: ${debt ? 'clear expensive card debt, ' : ''}build an emergency fund, then invest money you will not need for at least five years. A broad, low-cost index fund spreads risk over many companies. Any investment can lose value.`;
-  if (/spend|save|cut|budget|less/.test(t)) { const c = a.categories.filter((x) => x.group === 'wants').sort((x, y) => y.monthly - x.monthly)[0]; return c ? `Your largest flexible category is ${c.label.toLowerCase()}, about $${c.monthly} a month. Trimming a quarter would free up roughly $${Math.round(c.monthly / 4)}. Pick the part you would miss least.` : 'I do not see much flexible spending in this data.'; }
-  return `Each month about $${a.income} comes in and $${a.spending} goes out. Ask me about debt, emergency funds, cutting spending or how to start investing.`;
+  const c = a.companies.find((x) => t.includes(x.name.toLowerCase())) || (/make money|business|profit/.test(t) && a.companies[0]);
+  if (c) { const b = TYPES[c.type]; return `${c.name}: ${b.how} ${c.note} In a typical ${b.noun}, the biggest cost is ${b.split[0][0].toLowerCase()}, around $${b.split[0][1]} of every $100, and about $${profitShare(c.type)} is left as profit. What do you think would happen to that profit if its biggest cost went up?`; }
+  if (/good news|fall|drop|price|move/.test(t)) return 'A share price already includes what buyers expect. If they hoped for great results and get only good ones, the price can fall. Try the share price lab in normal mode to see it happen.';
+  if (/index|fund|start|invest/.test(t)) return `An index fund owns a little of hundreds of companies, so one failure hurts less. It can still lose value. ${a.cardDebt ? 'Expensive card debt and an emergency fund usually come first.' : 'Keep an emergency fund first.'}`;
+  return 'Ask how a company you buy from makes money, why share prices move, or what an index fund is.';
 }

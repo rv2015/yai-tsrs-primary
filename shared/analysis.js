@@ -1,3 +1,5 @@
+import { findCompanies, TYPES } from './business.js';
+
 const DAY = 86400000;
 const MONTH = 30;
 const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
@@ -102,16 +104,18 @@ export function analyze({ accounts = [], transactions = [], source }, now = Date
     source, months: Math.round(months * 10) / 10, count: rows.length,
     income: r0(income), spending, needs, wants, left, saving: r0(saving),
     cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested),
-    runway: Math.round(runway * 10) / 10, categories, subscriptions, subsTotal: r0(subsTotal), insights,
+    runway: Math.round(runway * 10) / 10, companies: findCompanies(rows, months), categories, subscriptions, subsTotal: r0(subsTotal), insights,
   };
 }
 
-// The only thing the AI model ever receives: rounded totals. No names, merchants, dates or account details.
+// The only bank data the AI model receives: rounded totals and the well-known companies we recognised.
+// No personal names, dates, account details, single transactions or unrecognised shops.
 export function aiSummary(a) {
   return {
     monthly_income: a.income, monthly_needs: a.needs, monthly_wants: a.wants, monthly_left_over: a.left,
     monthly_moved_to_savings: a.saving, cash: a.cash, credit_card_debt: a.cardDebt, invested: a.invested,
     months_of_needs_covered: a.runway, repeating_payments_count: a.subscriptions.length, repeating_payments_monthly: a.subsTotal,
+    public_companies_they_buy_from: a.companies.map((c) => ({ name: c.name, kind: TYPES[c.type].label, monthly_spend: c.monthly })),
     spending_by_category: Object.fromEntries(a.categories.map((c) => [c.label, c.monthly])),
   };
 }

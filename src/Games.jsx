@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { applyOption, buildDecisions } from '../shared/decisions.js';
-import { ASSETS, INFLATION, makeScenario, normalizeMix, runFixed, stepYear, total } from '../shared/market.js';
+import { pickTypes, TYPES } from '../shared/business.js';
+import { applyReturns, direction, makeSeason, SLOTS, trade, worth } from '../shared/exchange.js';
+import { canList, explain, goPublic, newShop, runQuarter, sharePrice, SHARES, SHOPS, START } from '../shared/shop.js';
 import { CityGame } from './games/city.js';
 import { DriveGame } from './games/drive.js';
+import { ShopGame } from './games/shop.js';
 
 const usd = (n) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 const pct = (n) => `${n >= 0 ? '+' : ''}${Math.round(n * 100)}%`;
@@ -30,67 +33,105 @@ const Cover = ({ state, name }) => state === 'ready' ? null : (
   <div className="cover" role="status">{state === 'loading' ? <><div className="spin" />Building {name}</> : <p>This device could not start 3D graphics. Every idea here is also in Learn.</p>}</div>
 );
 
-export function City({ a, onExit, onDone, onAsk }) {
-  const yearly = Math.max(1200, Math.round((Math.max(0, a.left) * 12) / 2 / 100) * 100);
-  const [run, setRun] = useState(0);
-  const scenario = useMemo(() => makeScenario((Math.random() * 1e9) | 0), [run]);
-  const [mix, setMix] = useState({ cash: 40, bonds: 20, index: 30, stock: 10 });
-  const [hold, setHold] = useState(() => ({ cash: 0, bonds: 0, index: 0, stock: 0 }));
-  const [year, setYear] = useState(0); const [paid, setPaid] = useState(0); const [news, setNews] = useState(null);
-  const [phase, setPhase] = useState('intro'); const [sold, setSold] = useState(false);
+const NAMES = { index: 'Index fund' };
+export function City({ a, focus, onExit, onDone, onAsk }) {
+  const types = useMemo(() => pickTypes(a.companies, focus), [a, focus]);
+  const label = (s) => NAMES[s] || TYPES[types[SLOTS.indexOf(s)].id].label;
+  const like = (s) => (s === 'index' ? 'hundreds of companies' : types[SLOTS.indexOf(s)].like ? `like ${types[SLOTS.indexOf(s)].like}` : 'an everyday industry');
+  const fresh = { cash: 10000, a: 0, b: 0, c: 0, index: 0 };
+  const [run, setRun] = useState(0); const season = useMemo(() => makeSeason(types.map((t) => t.id), (Math.random() * 1e9) | 0), [run, types]);
+  const [h, setH] = useState(fresh); const [q, setQ] = useState(0); const [phase, setPhase] = useState('intro'); const [guess, setGuess] = useState(null);
+  const [right, setRight] = useState(0); const [lastRet, setLast] = useState(null); const [soldCrash, setSold] = useState(false); const [ix, setIx] = useState(10000);
   const labels = useRef({});
-  const scale = (yearly * 10 * 1.7) / 50;
   const [ref, game, state] = use3D((c) => new CityGame(c, { calm: calm(), onLabels: (ls) => { for (const l of ls) { const e = labels.current[l.id]; if (e) { e.style.transform = `translate(${l.x}px,${l.y}px) translate(-50%,-100%)`; e.style.opacity = l.visible ? 1 : 0; } } } }), []);
-  const parts = normalizeMix(mix);
-  useEffect(() => {
-    if (state !== 'ready') return;
-    const plan = year ? hold : Object.fromEntries(ASSETS.map((x) => [x.id, yearly * parts[x.id]]));
-    game.current.setHoldings(plan, scale);
-  }, [hold, mix, state, year]); // eslint-disable-line
-
-  const next = () => {
-    const s = scenario[year];
-    const h = stepYear(hold, mix, yearly, s.returns);
-    const before = total(hold) + yearly;
-    setHold(h); setYear(year + 1); setPaid(paid + yearly);
-    setNews({ ...s, change: total(h) / before - 1 }); setPhase('news');
-    game.current?.setMood(s.kind);
+  useEffect(() => { if (state === 'ready') game.current.setHoldings(h, 130); }, [h, state]); // eslint-disable-line
+  const ev = season[Math.min(q, 7)]; const value = worth(h);
+  const subject = ev.kind === 'company' ? label(ev.slot) : 'most shares';
+  const move = (s, n) => { const next = trade(h, s, n); if (n < 0 && season[q - 1]?.kind === 'crash') setSold(true); setH(next); };
+  const answer = (g) => {
+    const ok = g === direction(ev.returns[ev.slot]); if (ok) setRight(right + 1);
+    setGuess({ g, ok }); setLast(ev.returns); setH(applyReturns(h, ev.returns)); setIx(ix * (1 + ev.returns.index)); setPhase('result'); game.current?.setMood(ev.kind === 'crash' ? 'crash' : ev.returns[ev.slot] < 0 ? 'bad' : 'good');
   };
-  const goOn = (panic) => {
-    if (panic) { setMix({ cash: 100, bonds: 0, index: 0, stock: 0 }); setSold(true); }
-    if (year >= 10) { setPhase('end'); onDone(total(hold)); } else setPhase('plan');
-  };
-  const again = () => { setRun(run + 1); setHold({ cash: 0, bonds: 0, index: 0, stock: 0 }); setYear(0); setPaid(0); setNews(null); setSold(false); setPhase('plan'); game.current?.setMood('good'); };
-  const worth = total(hold);
-  const risky = parts.index + parts.stock;
-  const end = phase === 'end' && {
-    cash: runFixed(0, { cash: 1 }, yearly, scenario), mixed: runFixed(0, { bonds: 30, index: 70 }, yearly, scenario),
-    kept: Array.from({ length: 10 }, (_, i) => yearly * (1 + INFLATION) ** (10 - i)).reduce((x, y) => x + y, 0),
-  };
-
+  const next = () => { if (q >= 7) { setPhase('end'); onDone(right); } else { setQ(q + 1); setPhase('plan'); setGuess(null); } };
+  const again = () => { setRun(run + 1); setH(fresh); setIx(10000); setQ(0); setRight(0); setLast(null); setSold(false); setPhase('plan'); game.current?.setMood('good'); };
+  const inShares = value - h.cash;
   return (
     <div className="game">
-      <div className="view"><canvas ref={ref} aria-label="3D city. Each group of towers shows the value of one investment." /></div>
-      {state === 'ready' && ASSETS.map((x) => <div key={x.id} className="tag" ref={(e) => { labels.current[x.id] = e; }}><b>{x.name}</b>{year ? usd(hold[x.id]) : `${Math.round(parts[x.id] * 100)}%`}</div>)}
-      <Cover state={state} name="Market City" />
+      <div className="view"><canvas ref={ref} aria-label="3D city. Each district is an industry. Towers show what your shares there are worth." /></div>
+      {state === 'ready' && SLOTS.map((s) => <div key={s} className="tag" ref={(e) => { labels.current[s] = e; }}><b>{label(s)}</b>{usd(h[s])}{lastRet && phase === 'result' && <span className={lastRet[s] < 0 ? 'dn' : 'up'}> {lastRet[s] < 0 ? '▼' : '▲'} {pct(lastRet[s])}</span>}</div>)}
+      <Cover state={state} name="Stock City" />
       <header className="hud"><button className="btn ghost" onClick={onExit}>Leave game</button>
-        <dl><div><dt>Year</dt><dd>{Math.min(year + (phase === 'plan' ? 1 : 0), 10) || 1} of 10</dd></div><div><dt>Paid in</dt><dd>{usd(paid)}</dd></div><div><dt>Worth</dt><dd>{usd(worth)}</dd></div></dl></header>
-      {state === 'ready' && phase === 'intro' && <div className="panel mid" role="dialog" aria-label="How to play"><h2>Market City</h2>
-        <p>You invest {usd(yearly)} a year for ten years. {a.left > 0 ? 'That is about half of what you have left over now.' : 'That is a practice amount.'} Each district is one kind of investment, and its towers grow or shrink with its value.</p>
-        <p>Markets here are simulated. At least one crash will come. Drag to look around.</p><button className="btn" onClick={() => setPhase('plan')}>Start building</button></div>}
-      {state === 'ready' && phase === 'plan' && <div className="panel side"><h2>Year {year + 1}: choose your mix</h2>
-        {ASSETS.map((x) => <label key={x.id} className="range"><span>{x.name}<b>{Math.round(parts[x.id] * 100)}%</b></span><input type="range" min="0" max="100" step="5" value={mix[x.id]} onChange={(e) => setMix({ ...mix, [x.id]: +e.target.value })} /><small>{x.blurb}</small></label>)}
-        <button className="btn" onClick={next}>Invest {usd(yearly)} and run year {year + 1}</button></div>}
-      {phase === 'news' && <div className={`panel side news ${news.kind}`} role="status"><p className="when">Year {year}</p><h2>{news.title}</h2><p>{news.text}</p>
-        <p className="big">{pct(news.change)} <small>on your whole portfolio</small></p>
-        <ul className="returns">{ASSETS.map((x) => <li key={x.id}>{x.name}<b>{pct(news.returns[x.id])}</b></li>)}</ul>
-        {news.kind === 'crash' && risky > 0.05 ? <><p><b>What do you do?</b></p><button className="btn" onClick={() => goOn(false)}>Keep my plan</button><button className="btn ghost" onClick={() => goOn(true)}>Sell it all, move to savings</button></>
-          : <button className="btn" onClick={() => goOn(false)}>{year >= 10 ? 'See my results' : 'Next year'}</button>}</div>}
-      {end && <div className="panel mid" role="dialog" aria-label="Results"><h2>You built {usd(worth)}</h2><p>You paid in {usd(paid)}. Same ten years, other plans:</p>
-        <ul className="returns"><li>Only savings<b>{usd(end.cash)}</b></li><li>70% index fund, 30% bonds, never changed<b>{usd(end.mixed)}</b></li><li>Needed just to keep up with 3% price rises<b>{usd(end.kept)}</b></li></ul>
-        <p>{sold ? 'You sold during the crash. Compare your result with the plan that never changed: the rebound came the very next year.' : 'You kept your plan through the crash. That is the hardest skill in investing, and it is easier when emergency cash is set aside.'}</p>
-        <p className="fine">Recovery is not always this quick in real life. This is practice, not a forecast.</p>
-        <div className="row"><button className="btn" onClick={again}>Play a new ten years</button><button className="btn ghost" onClick={() => onAsk(`In the Market City game I turned ${usd(paid)} into ${usd(worth)}${sold ? ' and I sold during the crash' : ' and held through the crash'}. What should I learn from that?`)}>Ask the coach</button></div></div>}
+        <dl><div><dt>Quarter</dt><dd>{q + 1} of 8</dd></div><div><dt>Cash</dt><dd>{usd(h.cash)}</dd></div><div><dt>Total</dt><dd>{usd(value)}</dd></div></dl></header>
+      {state === 'ready' && phase === 'intro' && <div className="panel mid" role="dialog" aria-label="How to play"><h2>Stock City</h2>
+        <p>This city is built from {a.companies.length ? (a.source === 'plaid' ? 'your own spending' : 'the sample spending') : 'everyday spending'}. Its districts are {types.map((t) => TYPES[t.id].label.toLowerCase()).join(', ')}, plus an index fund that owns a little of everything.</p>
+        <p>Buy shares with $10,000 of pretend money. Each quarter, news arrives. Predict what it does to share prices, then see why.</p>
+        <p className="fine">All news and prices are invented and moves are exaggerated. They say nothing about any real company.</p><button className="btn" onClick={() => setPhase('plan')}>Enter the market</button></div>}
+      {state === 'ready' && phase === 'plan' && <div className="panel side"><h2>{q ? 'Change anything?' : 'Choose what to own'}</h2>
+        <ul className="trade">{SLOTS.map((s) => <li key={s}><span><b>{label(s)}</b><small>{like(s)}</small></span><button aria-label={`Sell $1,000 of ${label(s)}`} disabled={h[s] < 1} onClick={() => move(s, -1000)}>−</button><output>{usd(h[s])}</output><button aria-label={`Buy $1,000 of ${label(s)}`} disabled={h.cash < 1} onClick={() => move(s, 1000)}>+</button></li>)}</ul>
+        <p className="fine">{usd(h.cash)} still in cash. Prices react to news within moments, so you choose before you know.</p>
+        <button className="btn" onClick={() => setPhase('news')}>{inShares < 1 ? 'Watch from the side' : 'Open the market'}</button></div>}
+      {phase === 'news' && <div className="panel side"><p className="when">Breaking news</p><h2>{ev.headline}</h2><p><b>What happens to {subject.toLowerCase()} on the stock market?</b></p>
+        {[['up', 'Prices rise'], ['flat', 'Barely move'], ['down', 'Prices fall']].map(([g, t]) => <button key={g} className="btn ghost" onClick={() => answer(g)}>{t}</button>)}</div>}
+      {phase === 'result' && <div className="panel side" role="status"><h2>{guess.ok ? 'You called it' : 'Not this time'}</h2>
+        <p className="big">{pct(lastRet[ev.slot])} <small>{ev.slot === 'index' ? 'index fund' : label(ev.slot).toLowerCase()}</small></p><p>{ev.why}</p>
+        <ul className="returns">{SLOTS.map((s) => <li key={s}>{label(s)}<b className={lastRet[s] < 0 ? 'dn' : 'up'}>{pct(lastRet[s])}</b></li>)}</ul>
+        {ev.kind === 'crash' && inShares > 1 && <p><b>Next you can sell, hold or buy more.</b> Selling now turns a paper loss into a real one.</p>}
+        <button className="btn" onClick={next}>{q >= 7 ? 'See my results' : 'Next quarter'}</button></div>}
+      {phase === 'end' && <div className="panel mid" role="dialog" aria-label="Results"><h2>You read {right} of 8 stories correctly</h2>
+        <ul className="returns"><li>Your $10,000 became<b>{usd(value)}</b></li><li>All of it in the index fund, untouched<b>{usd(ix)}</b></li></ul>
+        <p>{value > ix ? 'You finished ahead of the index this time. Over many years, most professional pickers do not, so ask yourself how much was skill and how much was luck.' : 'The index fund finished ahead, without reading any news. Even most professionals struggle to beat it over many years.'}</p>
+        {soldCrash && <p>You sold right after the crash, and the rebound came next. That is the most common expensive mistake in investing.</p>}
+        <div className="row"><button className="btn" onClick={again}>Play new headlines</button><button className="btn ghost" onClick={() => onAsk(`In Stock City I read ${right} of 8 news stories correctly and turned $10,000 into ${usd(value)}. The index fund made ${usd(ix)}. What should I learn from that?`)}>Ask the coach</button></div></div>}
+    </div>
+  );
+}
+
+const Slide = ({ label, value, set, min, max, step = 1, show }) => <label className="range"><span>{label}<b>{show(value)}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /></label>;
+export function Business({ a, onExit, onDone, onAsk }) {
+  const mine = a.companies.find((c) => SHOPS[c.type]); const type = mine?.type || 'cafe'; const t = SHOPS[type];
+  const start = { ...START, price: t.price }; const [seed, setSeed] = useState(() => (Math.random() * 1e9) | 0);
+  const [s, setS] = useState(() => newShop(type, seed)); const [plan, setPlan] = useState(start); const [phase, setPhase] = useState('intro'); const [part, setPart] = useState(0.3);
+  const name = { cafe: 'Corner & Co. Coffee', restaurant: 'The Daily Table', clothing: 'Thread & Co.', grocery: 'Fresh Corner Market' }[type];
+  const [ref, game, state] = use3D((c) => new ShopGame(c, { type, name, calm: calm() }), [seed]);
+  const set = (k) => (v) => setPlan({ ...plan, [k]: v });
+  const money = (n) => (n % 1 ? `$${n.toFixed(2)}` : usd(n));
+  const go = () => { const n = runQuarter(s, plan); setS(n); setPhase('report'); game.current?.setBusy(n.last.demand / (t.base * n.stores ** 0.92 * 1.25)); };
+  const next = () => {
+    if (s.q >= 8) { setPhase('end'); onDone(s.listed ? s.price * SHARES * s.owned + s.cash * s.owned : s.cash); } else if (!s.listed && s.q >= 4 && canList(s)) setPhase('ipo'); else setPhase('plan');
+  };
+  const list = () => { setS(goPublic(s, part)); setPlan({ ...plan, staff: Math.min(8, plan.staff * 2) }); game.current?.openSecond(); setPhase('listed'); };
+  const again = () => { const n = seed + 1; setSeed(n); setS(newShop(type, n)); setPlan(start); setPhase('intro'); };
+  const r = s.last; const offer = r && sharePrice(r.profit, 15, r.sales); const top = r && Math.max(r.sales, 1);
+  return (
+    <div className="game">
+      <div className="view"><canvas ref={ref} key={seed} aria-label="3D street with your shop. More customers walk in when the shop is popular." /></div>
+      <Cover state={state} name="your street" />
+      <header className="hud"><button className="btn ghost" onClick={onExit}>Leave game</button>
+        <dl><div><dt>Quarter</dt><dd>{Math.min(8, s.q + (phase === 'plan' ? 1 : 0)) || 1} of 8</dd></div><div><dt>Cash</dt><dd>{usd(s.cash)}</dd></div>{s.listed && <div><dt>Share price</dt><dd>${s.price.toFixed(2)}</dd></div>}</dl></header>
+      {state === 'ready' && phase === 'intro' && <div className="panel mid" role="dialog" aria-label="How to play"><h2>Run the Business</h2>
+        <p>{mine ? `${a.source === 'plaid' ? 'You spend' : 'The sample account spends'} about ${usd(mine.monthly)} a month at ${mine.name}. Now stand on the other side of the counter.` : 'You have been a customer. Now stand on the other side of the counter.'} This {t.name.toLowerCase()} is yours for eight quarters.</p>
+        <p>Set prices, quality, staff and advertising. Make a profit in your first year and you can sell shares on the stock market.</p><button className="btn" onClick={() => setPhase('plan')}>Open the shop</button></div>}
+      {state === 'ready' && phase === 'plan' && <div className="panel side"><h2>Plan quarter {s.q + 1}</h2>
+        <Slide label={`Price per ${t.unit}`} value={plan.price} set={set('price')} min={t.min} max={t.max} step={t.step} show={money} />
+        <Slide label="Quality" value={plan.quality} set={set('quality')} min={1} max={5} show={(v) => ['Cheap', 'Basic', 'Good', 'Great', 'Finest'][v - 1]} />
+        <Slide label="Staff" value={plan.staff} set={set('staff')} min={1} max={8} show={(v) => `${v}, up to ${(v * t.cap).toLocaleString('en-US')} ${t.unit}s`} />
+        <Slide label="Advertising" value={plan.ads} set={set('ads')} min={0} max={10000} step={500} show={usd} />
+        {s.listed && <p className="fine">Shareholders hope for about {usd(s.hoped)} profit.</p>}
+        <button className="btn" onClick={go}>Run the quarter</button></div>}
+      {phase === 'report' && <div className="panel side" role="status"><h2>{r.profit >= 0 ? `You made ${usd(r.profit)}` : `You lost ${usd(-r.profit)}`}</h2>
+        <ul className="pl">{[['Sales', r.sales, 1], [t.goods, -r.goods], ['Staff', -r.staff], ['Rent', -r.rent], ['Advertising', -r.ads], ['Profit', r.profit, 1]].map(([n, v, k]) => <li key={n} className={k ? 'sum' : ''}><span>{n}</span><b>{usd(v)}</b><i><u style={{ width: `${Math.min(100, (Math.abs(v) / top) * 100)}%`, background: k ? 'var(--c1)' : 'var(--c2)' }} /></i></li>)}</ul>
+        <p className="fine">{r.sold.toLocaleString('en-US')} {t.unit}s sold{r.lost > 0 ? `, ${r.lost.toLocaleString('en-US')} customers turned away` : ''}.</p><p>{explain(s)}</p>
+        {s.listed && s.oldPrice && <p><b>Shares moved from ${s.oldPrice.toFixed(2)} to ${s.price.toFixed(2)}.</b> {s.surprise > 0.05 ? 'You beat what shareholders hoped for, so buyers now pay more for each dollar you earn.' : s.surprise < -0.05 ? `Shareholders hoped for more${r.profit > 0 ? ', so even a profit can lower the price' : ''}.` : 'You did about what shareholders expected, and expected news is already in the price.'}</p>}
+        <button className="btn" onClick={next}>{s.q >= 8 ? 'See my results' : 'Continue'}</button></div>}
+      {phase === 'ipo' && <div className="panel side" role="dialog" aria-label="Go public"><h2>Sell shares to the public?</h2><p>Your company is split into 100,000 shares. Based on last quarter’s profit, buyers would pay about <b>${offer.toFixed(2)}</b> each. This first sale is called an IPO.</p>
+        <Slide label="Sell" value={part * 100} set={(v) => setPart(v / 100)} min={10} max={60} step={5} show={(v) => `${v}% of the company`} />
+        <p>You get {usd(offer * SHARES * part)} to open a second shop. You keep {Math.round((1 - part) * 100)}%, and new owners will expect profit to grow.</p>
+        <button className="btn" onClick={list}>Go public</button><button className="btn ghost" onClick={() => setPhase('plan')}>Stay private for now</button></div>}
+      {phase === 'listed' && <div className="panel side"><h2>You are on the stock market</h2><p>You raised {usd(s.raised)} and the shop next door is yours. Your {Math.round(s.owned * 100)}% is worth {usd(s.price * SHARES * s.owned)}.</p><p>From now on the price follows your profit and, just as much, what people hoped for. You will need more staff for two shops.</p><button className="btn" onClick={() => setPhase('plan')}>Run both shops</button></div>}
+      {phase === 'end' && <div className="panel mid" role="dialog" aria-label="Results"><h2>{s.listed ? `Your shares went from $${s.first.toFixed(2)} to $${s.price.toFixed(2)}` : `You finished with ${usd(s.cash)} in cash`}</h2>
+        <ul className="quarters">{s.history.map((x, i) => <li key={i} title={`Quarter ${i + 1}: ${usd(x.profit)}`}><b>{usd(x.profit)}</b><i style={{ height: `${Math.max(3, (Math.abs(x.profit) / Math.max(...s.history.map((y) => Math.abs(y.profit)), 1)) * 70)}px`, background: x.profit < 0 ? '#b03a2e' : 'var(--c1)' }} />Q{i + 1}</li>)}</ul>
+        <p>{s.listed ? `A share is a slice of a business like this one. You own ${Math.round(s.owned * 100)}% and strangers own the rest, and all of you depend on the next quarter’s profit.` : 'You never listed. Many good businesses stay private. Selling shares brings in money to grow, but also new owners to answer to.'}</p>
+        <div className="row"><button className="btn" onClick={again}>Start again</button><button className="btn ghost" onClick={() => onAsk(`I ran a ${t.name.toLowerCase()} in Run the Business. ${s.listed ? `My share price went from $${s.first.toFixed(2)} to $${s.price.toFixed(2)}.` : `I stayed private and ended with ${usd(s.cash)}.`} How is this similar to ${mine ? mine.name : 'a real company'}?`)}>Ask the coach</button></div></div>}
     </div>
   );
 }

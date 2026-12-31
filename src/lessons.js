@@ -1,44 +1,34 @@
 const usd = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
-
-export const buildLessons = (a) => [
-  { id: 'budget', title: 'See where your money goes', time: '3 min', pages: [
-    ['Two buckets', 'Needs keep your life running: rent, food at home, getting to work. Wants make it nicer: eating out, shopping, streaming.', `Your needs are about ${usd(a.needs)} a month and your wants about ${usd(a.wants)}.`],
-    ['A starting point, not a rule', 'One popular guide splits take-home pay into 50% needs, 30% wants and 20% for saving and paying off debt. High rent can make that hard, so use it to spot gaps.', a.income ? `You are at ${Math.round((a.needs / a.income) * 100)}% needs and ${Math.round((a.wants / a.income) * 100)}% wants.` : 'No income shows in your data yet.'],
-    ['Save first', 'Money you plan to save at the end of the month tends to disappear. Move it on payday instead, then spend what is left without guilt.', a.left > 0 ? `About ${usd(a.left)} a month is not spent right now.` : 'Finding even $20 to move on payday builds the habit.']],
-    quiz: [
-      ['Which one is a want?', ['Electricity bill', 'Food delivery', 'Bus pass'], 1, 'Food is a need. Having it delivered is the want.'],
-      ['When is the best time to save?', ['On payday', 'Whatever is left at month end', 'Once a year'], 0, 'Saving first means spending cannot use it up.']] },
-  { id: 'fund', title: 'Build a safety net', time: '3 min', pages: [
-    ['Life sends surprise bills', 'A broken phone, a lost job, a dentist visit. An emergency fund is cash set aside so a surprise does not become debt.', `Your cash would cover about ${a.runway} months of needs.`],
-    ['How much?', 'Three to six months of needs is a common target. It feels big, so begin with one month. Each step already protects you.', `For you, one month is ${usd(a.needs)} and three months is ${usd(a.needs * 3)}.`],
-    ['Where to keep it', 'Somewhere safe that you can reach quickly, such as an insured savings account. Shares can be down on the exact day you need the money.', 'This is the one pot where boring is best.']],
-    quiz: [
-      ['Where should emergency money live?', ['One company’s shares', 'A savings account', 'Crypto'], 1, 'You need it to be there in full on a bad day.'],
-      ['What does the target count?', ['Months of needs', 'Months of all spending', 'A fixed $10,000'], 0, 'In an emergency you would pause most wants.']] },
-  { id: 'debt', title: 'Beat expensive debt', time: '3 min', pages: [
-    ['Interest works against you too', 'Credit cards often charge around 20% a year or more. If you only pay the minimum, interest is added to interest.', a.cardDebt ? `You owe about ${usd(a.cardDebt)}. At 20% that costs roughly ${usd(a.cardDebt * 0.2)} a year.` : 'You show no card debt. Paying in full each month keeps it that way.'],
-    ['A certain win', 'Paying off a 20% card saves you 20% for sure. No investment can honestly promise that. So expensive debt usually comes before investing.', 'If a job matches your retirement savings, that match can be worth taking first.'],
-    ['Pick an order', 'Pay the minimum on everything, then put all extra money on the debt with the highest rate. When it is gone, roll that payment to the next one.', 'Some people start with the smallest debt for a quick win. Finishing matters most.']],
-    quiz: [
-      ['You have $500, a 20% card balance and an emergency fund. What usually helps most?', ['Invest it', 'Pay the card', 'Split it between five funds'], 1, 'Avoiding 20% interest is a certain gain.'],
-      ['Which debt gets the extra money first?', ['Highest rate', 'Newest', 'Largest logo'], 0, 'The highest rate costs you most each month.']] },
-  { id: 'compound', title: 'Let time do the work', time: '4 min', calculator: true, pages: [
-    ['Growth on growth', 'When you invest, returns can earn their own returns. That is compounding. It starts slowly and speeds up, so time matters more than timing.', 'Try the calculator below with your own numbers.'],
-    ['Prices rise too', 'If prices go up 3% a year, money under the mattress buys less each year. Investing is one way to try to stay ahead over many years.', 'The result is never smooth and never guaranteed.']],
-    quiz: [
-      ['Who usually ends up with more, at the same return?', ['$100 a month for 30 years', '$200 a month for 15 years', 'They tie'], 0, 'Both pay in $36,000. The first gives its money longer to grow.'],
-      ['What makes compounding powerful?', ['Luck', 'Time', 'Checking prices daily'], 1, 'The later years add the most.']] },
-  { id: 'risk', title: 'Spread your risk', time: '4 min', pages: [
-    ['What you can own', 'A share is a small piece of a company. A bond is a loan that pays interest. A fund holds many of them at once.', 'Owning hundreds of companies means one failure barely hurts.'],
-    ['Risk is a trade', 'Higher possible returns come with bigger falls. Broad share markets have dropped by a third or more at times. Recovery has often taken years.', 'Money you need within about five years usually does not belong in shares.'],
-    ['When prices fall', 'A drop is a loss on paper until you sell. Many people hurt their results by selling in a panic and missing the recovery.', 'Practise this safely in Market City. One crash is always on its way.']],
-    quiz: [
-      ['Which is the most spread out?', ['Three tech companies', 'A broad index fund', 'Your employer’s shares'], 1, 'Three companies in one industry tend to fall together.'],
-      ['You need the money next year. Where should it go?', ['Savings', 'Shares', 'A hot tip'], 0, 'There may be no time to recover from a fall.']] },
-  { id: 'fees', title: 'Dodge fees and scams', time: '3 min', pages: [
-    ['Small fees, big bite', 'A 1.5% yearly fee sounds tiny, but it comes out every year in good times and bad. Over decades it can swallow a large part of your growth.', `On $10,000 growing 7% for 30 years, a 1.5% fee leaves about ${usd(10000 * 1.055 ** 30)} instead of ${usd(10000 * 1.069 ** 30)} with a 0.1% fee.`],
-    ['How scams sound', 'Guaranteed returns. Act today. Keep it secret. Send crypto or gift cards. Any one of these is a reason to stop.', 'Real investments can go down, and honest sellers say so.']],
-    quiz: [
-      ['"Guaranteed 20% a month" means', ['A lucky find', 'Almost certainly a scam', 'A high-fee fund'], 1, 'Nobody can guarantee that.'],
-      ['Two funds hold the same things. Choose', ['The lower fee', 'The nicer app', 'The higher fee'], 0, 'With the same contents, lower cost leaves you more.']] },
-];
+export function buildLessons(a) {
+  const top = a.companies[0]; const names = a.companies.slice(0, 3).map((c) => c.name).join(', ');
+  return [
+    { id: 'share', title: 'What a share really is', time: '3 min', lab: 'slice', pages: [
+      ['A share is a slice of a business', 'When a company wants money to grow, it can split itself into millions of equal pieces and sell some. Each piece is a share. Buy one and you own a tiny part of the shops, the brand and the future profit.', names ? `You already buy from companies anyone can own a slice of: ${names}.` : 'You probably buy from companies that anyone can own a slice of.'],
+      ['Customer or owner?', 'A customer hands over money and gets a product. An owner puts in money and hopes the business becomes more valuable. Owners can earn in two ways: a higher share price, and dividends. They can also lose.', 'Liking a product is a good reason to get curious. It is not enough reason to buy the shares.']],
+      quiz: [['You own 1% of a company. What do you have?', ['1% of the business', 'A loan to the company', 'Free products'], 0, 'You are a part owner, with 1% of its future profit and risk.'], ['A company makes a loss. As a shareholder you', ['Must pay the difference', 'May see your shares fall in value', 'Get your money back'], 1, 'You can lose what you put in, but you are not sent a bill.']] },
+    { id: 'business', title: 'How a business makes money', time: '4 min', lab: 'receipt', game: ['shop', 'Run the Business'], pages: [
+      ['Sales are not profit', 'Sales are all the money coming in. Profit is what is left after paying for products, staff, rent, adverts and tax. A company can sell billions and still lose money.', top ? `Pick a company you use below and follow the money.` : 'Pick a kind of business below and follow the money.'],
+      ['Fixed and changing costs', 'Rent stays the same on a quiet day. Ingredients grow with every sale. That is why busy businesses get much more profitable: extra sales do not add extra rent.', 'You will feel this in Run the Business.']],
+      quiz: [['A shop sells $100 of goods and pays $96 in costs. Its profit margin is', ['$100', '4%', '96%'], 1, 'It keeps $4 of every $100.'], ['Which usually keeps more of each dollar?', ['A supermarket', 'A streaming service with millions of subscribers', 'They are always equal'], 1, 'One more viewer costs almost nothing. One more basket of food must be bought first.']] },
+    { id: 'price', title: 'What moves a share price', time: '4 min', lab: 'price', game: ['city', 'Stock City'], pages: [
+      ['Prices look forward', 'Buyers pay for the profit they expect in the future. When expectations change, the price changes, often within seconds.', 'So yesterday’s good news is usually already in today’s price.'],
+      ['The surprise matters', 'If everyone expects a great result and it is only good, the price can fall. If everyone fears a disaster and it is merely bad, the price can rise.', 'Ask what people expected, not only what happened.']],
+      quiz: [['Record profit is announced and shares drop. Most likely', ['The market is broken', 'Buyers had hoped for even more', 'Profit does not matter'], 1, 'The price already included high hopes.'], ['Coffee beans get expensive. First effect on a coffee chain?', ['Higher costs, lower expected profit', 'More customers', 'No effect'], 0, 'Unless it can raise prices without losing visitors.']] },
+    { id: 'market', title: 'Inside the stock market', time: '4 min', lab: 'exchange', pages: [
+      ['A meeting place', 'A stock exchange matches people who want to buy with people who want to sell. When you buy a share, the money usually goes to another investor, not to the company.', 'The company got its money when it first sold the shares, in its IPO.'],
+      ['Two ways to order', 'A market order says: now, at the best price available. A limit order says: only at my price or better, even if I have to wait.', 'Try both on the exchange below.']],
+      quiz: [['Who sets a share price?', ['The government', 'The company’s boss', 'Buyers and sellers'], 2, 'It is the last price two sides agreed on.'], ['You want 10 shares, but only at $20 or less. Use a', ['Market order', 'Limit order'], 1, 'It protects your price, but it may never be filled.']] },
+    { id: 'read', title: 'Read a company like a detective', time: '4 min', lab: 'detective', pages: [
+      ['Four clues', 'Sales show size. Profit shows whether it works. Growth shows direction. Debt shows how much trouble a bad year could cause. Listed companies must publish these numbers.', 'Look for the annual report on a company’s investor relations page.'],
+      ['Then ask why', 'What do customers pay for? Could a rival copy it? What is its biggest cost, and is that rising? The numbers tell you what happened. These questions help with what might happen next.', top ? `Try it: why do you choose ${top.name} instead of a rival?` : 'Try it with the shop you visit most.']],
+      quiz: [['Share A costs $5 and share B costs $500. Which is cheaper?', ['A', 'B', 'You cannot tell yet'], 2, 'Compare the price with the profit behind each share.'], ['Sales are growing fast but the company loses money. You should', ['Assume it will win', 'Find out why, and how long its cash lasts', 'Ignore the loss'], 1, 'Some great companies started that way. So did many that failed.']] },
+    { id: 'spread', title: 'One stock or a whole basket', time: '5 min', lab: 'spread', calculator: true, pages: [
+      ['Never one egg', 'Even experts pick companies that fail. Owning many means one failure hurts less. That is diversification.', a.companies.length > 2 ? 'Owning only the companies you shop at would still leave you with a narrow mix.' : ''],
+      ['The index fund shortcut', 'An index fund buys a small piece of hundreds of companies at once, usually for a very low fee. It gives you the average result. Over many years, most professional pickers have done worse than that.', 'Broad markets have still fallen by a third or more at times, so this is for money you can leave for years.']],
+      quiz: [['What can diversification not protect you from?', ['One company failing', 'The whole market falling', 'A bad boss'], 1, 'In a crash almost everything falls. Time and spare cash help there.'], ['Why do low fees matter?', ['They come out every year and add up', 'They do not', 'They stop crashes'], 0, 'Money lost to fees can never grow.']] },
+    { id: 'basics', title: 'Before you invest', time: '3 min', game: ['drive', 'Money Drive'], pages: [
+      ['Three quick checks', 'Clear expensive card debt, because avoiding 20% interest is a certain win. Keep some months of needs in cash, so you never have to sell shares in a crash. Invest only money you can leave alone for five years or more.', `In this data: ${usd(a.cardDebt)} of card debt, and cash for about ${a.runway} months of needs.`],
+      ['Spot a scam', 'Guaranteed returns, pressure to act today, or a stranger with a secret tip. Any one of these means stop.', 'Real investments can go down, and honest sellers say so.']],
+      quiz: [['"Guaranteed 20% a month" is', ['A lucky find', 'Almost certainly a scam'], 1, 'Nobody can promise that.'], ['You need the money next year. It belongs in', ['Savings', 'Shares'], 0, 'There may be no time to recover from a fall.']] },
+  ].map((l) => ({ ...l, pages: l.pages.map((p) => p.filter(Boolean)) }));
+}

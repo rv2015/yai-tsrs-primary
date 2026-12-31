@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ASSETS, rng } from '../../shared/market.js';
+import { SLOTS } from '../../shared/exchange.js';
+import { rng } from '../../shared/market.js';
 import { asphalt, canvasTexture, makeTrees, noiseField, normalFrom, Stage, surface } from './stage.js';
 
 const P = 58; // block + road
 const B = 44; // block
 const centre = (i) => (i - 0.5) * P;
 
-function facade(kind, seed) {
+export function facade(kind, seed) {
   const N = 8; const S = 512; const c = S / N;
   const r = rng(seed);
   const cells = Array.from({ length: N * N }, () => [r(), r()]);
@@ -42,7 +43,7 @@ function facade(kind, seed) {
   return new THREE.MeshStandardMaterial({ map, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.55 });
 }
 
-function boxWithFacade(w, h, d, x, z, u0) {
+export function boxWithFacade(w, h, d, x, z, u0) {
   const g = new THREE.BoxGeometry(w, h, d).translate(x, h / 2, z);
   const uv = g.attributes.uv; const n = g.attributes.normal;
   const floors = Math.max(1, Math.round(h / 3.3)) / 8;
@@ -55,14 +56,14 @@ function boxWithFacade(w, h, d, x, z, u0) {
 
 // Towers for each asset, built floor by floor so their height can follow its value.
 const TOWERS = {
-  cash: [{ x: 0, z: 0, w: 26, d: 20, k: 0.55, style: 'stone' }],
-  bonds: [{ x: -9, z: 0, w: 14, d: 24, k: 0.9, style: 'brick' }, { x: 9, z: 0, w: 14, d: 24, k: 0.72, style: 'brick' }],
+  a: [{ x: 0, z: 0, w: 24, d: 20, k: 0.95, style: 'stone' }],
+  b: [{ x: -9, z: 0, w: 14, d: 24, k: 0.9, style: 'brick' }, { x: 9, z: 0, w: 14, d: 24, k: 0.72, style: 'brick' }],
   index: [
     { x: -11, z: -11, w: 13, d: 13, k: 1, style: 'glass' }, { x: 11, z: -10, w: 13, d: 13, k: 0.8, style: 'white' },
     { x: -10, z: 11, w: 13, d: 13, k: 0.62, style: 'white' }, { x: 11, z: 11, w: 13, d: 13, k: 0.9, style: 'glass' }],
-  stock: [{ x: 0, z: 0, w: 17, d: 17, k: 1.15, style: 'glass', twist: 0.035 }],
+  c: [{ x: 0, z: 0, w: 17, d: 17, k: 1.15, style: 'glass', twist: 0.035 }],
 };
-const SITES = { cash: [0, 1], bonds: [1, 1], index: [0, 0], stock: [1, 0] };
+const SITES = { a: [0, 1], b: [1, 1], index: [0, 0], c: [1, 0] };
 const MAX = 72; const FH = 3.1;
 
 class Tower {
@@ -196,9 +197,9 @@ export class CityGame {
       deck: new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 0.95 }),
       metal: new THREE.MeshStandardMaterial({ color: 0x9aa1a5, metalness: 0.9, roughness: 0.35 }),
     };
-    this.towers = Object.fromEntries(ASSETS.map((a) => {
-      const [i, j] = SITES[a.id];
-      return [a.id, TOWERS[a.id].map((t) => new Tower(t, centre(i), centre(j), scene, mats))];
+    this.towers = Object.fromEntries(SLOTS.map((a) => {
+      const [i, j] = SITES[a];
+      return [a, TOWERS[a].map((t) => new Tower(t, centre(i), centre(j), scene, mats))];
     }));
 
     camera.position.set(-178, 104, 196);
@@ -241,7 +242,7 @@ export class CityGame {
 
   // holdings in dollars; scale is dollars per floor
   setHoldings(h, scale) {
-    for (const a of ASSETS) for (const t of this.towers[a.id]) t.goal = Math.min(MAX - 1, 2 + ((h[a.id] || 0) / scale) * t.t.k);
+    for (const a of SLOTS) for (const t of this.towers[a]) t.goal = Math.min(MAX - 1, 2 + ((h[a] || 0) / scale) * t.t.k);
   }
 
   update(dt) {
@@ -265,15 +266,15 @@ export class CityGame {
     this.controls.update(dt);
 
     const { clientWidth: w, clientHeight: h } = s.canvas;
-    const labels = ASSETS.map((a) => {
-      const [i, j] = SITES[a.id];
-      const top = Math.max(...this.towers[a.id].map((t) => t.floors)) * FH + 13;
+    const labels = SLOTS.map((a) => {
+      const [i, j] = SITES[a];
+      const top = Math.max(...this.towers[a].map((t) => t.floors)) * FH + 13;
       const v = new THREE.Vector3(centre(i), top, centre(j)).project(s.camera);
-      return { id: a.id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, visible: v.z < 1 };
+      return { id: a, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, visible: v.z < 1 };
     });
     // Nudge overlapping labels apart, keeping the lowest one in place.
     labels.sort((p, q) => q.y - p.y);
-    labels.forEach((l, i) => { for (const o of labels.slice(0, i)) if (Math.abs(l.x - o.x) < 125 && o.y - l.y < 54) l.y = o.y - 54; });
+    labels.forEach((l, i) => { for (const o of labels.slice(0, i)) if (Math.abs(l.x - o.x) < 150 && o.y - l.y < 54) l.y = o.y - 54; });
     this.onLabels?.(labels);
   }
   dispose() { this.controls.dispose(); this.stage.dispose(); }
