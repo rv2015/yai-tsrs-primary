@@ -2,7 +2,8 @@ import '@fontsource-variable/mulish';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { profitShare, TYPES } from '../shared/business.js';
 import { createRoot } from 'react-dom/client';
-import { askCoach, builtInTip, connectBank, disconnect, getAnalysis, getStatus, PREVIEW, previewAI } from './api.js';
+import { askCoach, builtInTip, connectBank, disconnect, getAnalysis, getStatus, PREVIEW, previewAI, saveProgress, signOut } from './api.js';
+import Account from './Account.jsx';
 import GrowthChart from './GrowthChart.jsx';
 import { Detective, ExchangeLab, PriceLab, Receipt, SliceLab, SpreadLab } from './Labs.jsx';
 import { buildLessons } from './lessons.js';
@@ -11,19 +12,32 @@ import './styles.css';
 const pick = (n) => lazy(() => import('./Games.jsx').then((m) => ({ default: m[n] })));
 const GAMES = { shop: pick('Business'), city: pick('City'), drive: pick('Drive') };
 const usd = (n) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+const EMPTY = { lessons: {}, shop: 0, city: 0, drive: 0 };
 const load = () => { try { return JSON.parse(localStorage.getItem('moneyscape-2')) || {}; } catch { return {}; } };
 
 function App() {
   const [status, setStatus] = useState(null); const [a, setA] = useState(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
-  const [tab, setTab] = useState('overview'); const [game, setOpen] = useState(null); const [focus, setFocus] = useState(null); const setGame = (g, f = null) => { setFocus(f); setOpen(g); }; const [lesson, setLesson] = useState(null); const [ask, setAsk] = useState('');
-  const [progress, setProgress] = useState(() => ({ lessons: {}, shop: 0, city: 0, drive: 0, ...load() }));
-  const save = (p) => setProgress((old) => { const n = { ...old, ...p(old) }; try { localStorage.setItem('moneyscape-2', JSON.stringify(n)); } catch { /* private mode */ } return n; });
+  const [tab, setTab] = useState(/[?&](reset|error)=/.test(location.search) && !PREVIEW ? 'account' : 'overview'); const [game, setOpen] = useState(null); const [focus, setFocus] = useState(null); const setGame = (g, f = null) => { setFocus(f); setOpen(g); }; const [lesson, setLesson] = useState(null); const [ask, setAsk] = useState('');
+  const [progress, setProgress] = useState(() => ({ ...EMPTY, ...load() }));
+  const save = (p) => setProgress((old) => ({ ...old, ...p(old) }));
+  const who = status?.user?.email;
+  useEffect(() => {
+    try { localStorage.setItem('moneyscape-2', JSON.stringify(progress)); } catch { /* private mode */ }
+    if (!who) return undefined;
+    let live = true; // signed in: keep the best of this device and the account
+    saveProgress(progress).then((all) => live && setProgress((now) => (JSON.stringify(all) === JSON.stringify(now) ? now : all))).catch(() => {});
+    return () => { live = false; };
+  }, [progress, who]);
   const refresh = async () => { const [s, d] = await Promise.all([getStatus(), getAnalysis()]); setStatus((old) => ({ ...s, ai: s.ai || Boolean(old?.ai) })); setA(d); };
   useEffect(() => { refresh().catch((e) => setError(e.message)); previewAI().then((ok) => ok && setStatus((s) => ({ ...s, ai: true }))); }, []);
   const act = async (label, fn) => { setBusy(label); setError(''); try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(''); } };
-  const connect = () => act('Reading your bank data', async () => { if (await connectBank()) await refresh(); });
+  const [why, setWhy] = useState('');
+  const toAccount = (reason = '') => { setWhy(reason); go('account'); };
+  const connect = () => (!status.user ? toAccount('Create a free account first, so your bank connection belongs only to you.') : act('Reading your bank data', async () => { if (await connectBank()) await refresh(); }));
   const leave = () => act('Disconnecting', async () => { await disconnect(); await refresh(); });
   const go = (t) => { setTab(t); setLesson(null); setGame(null); scrollTo(0, 0); };
+  const entered = async () => { await refresh(); setWhy(''); go('overview'); };
+  const left = async () => { await refresh(); setProgress(EMPTY); go('overview'); };
   const toCoach = (q) => { setAsk(q); go('coach'); };
 
   if (!a) return <main className="wait" role="status">{error ? <><p>{error}</p><button className="btn" onClick={() => { setError(''); refresh().catch((e) => setError(e.message)); }}>Try again</button></> : 'Finding the companies behind your spending'}</main>;
@@ -32,14 +46,16 @@ function App() {
   const tabs = [['overview', 'Companies'], ['play', '3D games'], ['learn', 'Normal mode'], ['coach', 'Coach']];
   return <>
     <header className="top"><button className="logo" onClick={() => go('overview')}><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#207796" /><path d="M7 25V17h5v8zM14 25V11h5v14zM21 25V6h5v19z" fill="#f3af00" /></svg>Moneyscape</button>
-      <nav aria-label="Main">{tabs.map(([id, n]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>{n}</button>)}</nav>{PREVIEW && <claude-share className="share" />}</header>
+      <nav aria-label="Main">{tabs.map(([id, n]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>{n}</button>)}</nav>{status.accounts && <button className="me" aria-current={tab === 'account' ? 'page' : undefined} onClick={() => toAccount()}>{status.user ? 'Account' : 'Sign in'}</button>}{PREVIEW && <claude-share className="share" />}</header>
     <main>
       {error && <p className="alert" role="alert">{error}</p>}
+      {a.notice && <p className="notice" role="status">{a.notice} {status.linked && <button className="link" disabled={!!busy} onClick={connect}>Reconnect my bank</button>}</p>}
       {busy && <p className="notice" role="status">{busy}</p>}
       {tab === 'overview' && <Overview {...{ a, status, connect, leave, busy, go, setGame, toCoach }} open={(id) => { go('learn'); setLesson(id); }} />}
       {tab === 'play' && <Play {...{ a, setGame, progress }} />}
       {tab === 'learn' && <Learn {...{ a, lesson, setLesson, progress, setGame }} finish={(id) => save((p) => ({ lessons: { ...p.lessons, [id]: true } }))} />}
-      {tab === 'coach' && <Coach {...{ a, status, ask }} clear={() => setAsk('')} />}
+      {tab === 'coach' && <Coach {...{ a, status, ask }} clear={() => setAsk('')} signIn={status.aiAvailable && !status.user ? () => toAccount('Sign in to use the AI coach.') : null} />}
+      {tab === 'account' && <Account key={status.user?.email || 'guest'} {...{ status, why, entered, left, leave, busy }} signOut={() => act('Signing out', async () => { await signOut(); await left(); })} />}
     </main>
     <footer>Moneyscape teaches how businesses and markets work. It is not financial advice and does not recommend any company. Investments can lose value.</footer>
   </>;
@@ -52,9 +68,9 @@ function Overview({ a, status, connect, leave, busy, go, open, setGame, toCoach 
     <section className="hero"><div><h1>{a.companies.length ? <>{a.source === 'plaid' ? 'You are' : 'This shopper is'} a customer of <em>{a.companies.length} public {a.companies.length === 1 ? 'company' : 'companies'}</em></> : 'See the companies behind your spending'}</h1>
       <p>{a.companies.length ? <>About {usd(total)} a month goes to businesses that anyone can own a share of. Learn how they earn it, and what moves their price.</> : 'We found no large public companies in this data yet. The games and lessons still work with everyday examples.'}</p>
       <div className="row"><button className="btn" onClick={() => setGame('shop')}>Run the Business in 3D</button><button className="btn ghost" onClick={() => go('learn')}>Start normal mode</button></div></div>
-      <aside className="bank">{a.source === 'plaid' ? <><h2>Your bank is connected</h2><p>We read {a.count} transactions from the last {a.months} months. This app cannot move money.</p><button className="btn ghost" disabled={!!busy} onClick={leave}>Disconnect and delete</button></>
+      <aside className="bank">{status.linked ? <><h2>Your bank is connected</h2><p>{a.source === 'plaid' && `We read ${a.count} transactions from the last ${a.months} months. `}This app cannot move money.</p><button className="btn ghost" disabled={!!busy} onClick={leave}>Disconnect and delete</button></>
         : <><h2>This is a sample shopper</h2><p>Connect a bank through Plaid to build everything from your own spending. We never see your password and cannot move money.</p>
-          <button className="btn" disabled={!status.plaid || !!busy} onClick={connect}>Connect my bank</button>{!status.plaid && <small>{PREVIEW ? 'Not available in this preview.' : 'Waiting for Plaid keys on the server.'}</small>}</>}</aside></section>
+          <button className="btn" disabled={!status.plaid || !status.accounts || !!busy} onClick={connect}>{status.accounts && !status.user ? 'Create an account to connect' : 'Connect my bank'}</button>{!status.plaid && <small>{PREVIEW ? 'Not available in this preview.' : 'Bank connections are not switched on yet.'}</small>}</>}</aside></section>
     {c && <section className="explore"><h2>Pick a company to look inside</h2>
       <div className="co-list" role="group" aria-label="Companies">{a.companies.map((x) => <button key={x.name} aria-pressed={x.name === c.name} onClick={() => setPick(x.name)}><b>{x.name}</b><span>{usd(x.monthly)} a month</span></button>)}</div>
       <div className="co"><div><h2>{c.name}</h2><p className="fine">{t.label}. Traded as {c.ticker} when last checked. Listings can change.</p><p>{t.how}</p><p>{c.note}</p>
@@ -104,7 +120,7 @@ function Lesson({ l, a, back, done, next, open, setGame }) {
   </article>;
 }
 
-function Coach({ a, status, ask, clear }) {
+function Coach({ a, status, ask, clear, signIn }) {
   const [log, setLog] = useState([]); const [text, setText] = useState(ask); const [consent, setConsent] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const end = useRef(null);
   useEffect(() => { clear(); }, []); // eslint-disable-line
@@ -117,7 +133,7 @@ function Coach({ a, status, ask, clear }) {
   };
   if (status.ai && !consent) return <section className="consent"><h1>Your AI coach</h1><p className="lead">The coach answers with your numbers in mind. To do that, we send an AI service:</p>
     <ul><li>Your messages</li><li>The well-known companies you buy from, with a monthly total for each</li><li>Rounded monthly totals, such as income and card debt</li></ul><p>We never send your name, bank, account numbers, other shops or single transactions. Please leave those out of your messages too.</p><button className="btn" onClick={() => setConsent(true)}>I agree, start the coach</button></section>;
-  return <section className="coach"><h1>{status.ai ? 'Your AI coach' : 'Your coach'}</h1>{!status.ai && <p className="notice">The AI model is not connected here, so these are built-in tips based on your numbers.</p>}
+  return <section className="coach"><h1>{status.ai ? 'Your AI coach' : 'Your coach'}</h1>{!status.ai && <p className="notice">{signIn ? <>These are built-in tips. <button className="link" onClick={signIn}>Sign in to use the AI coach</button></> : 'The AI model is not connected here, so these are built-in tips based on your numbers.'}</p>}
     <div className="log" aria-live="polite">{!log.length && <p className="lead">Ask about any business, share or market. For example:</p>}{log.map((m, i) => <p key={i} className={m.role}>{m.content}</p>)}{busy && <p className="assistant">Thinking</p>}<span ref={end} /></div>
     {!log.length && <div className="row">{[a.companies[0] ? `How does ${a.companies[0].name} make money?` : 'How does a supermarket make money?', 'Why can a share fall after good news?', 'What is an index fund?'].map((q) => <button key={q} className="btn ghost small" onClick={() => send(q)}>{q}</button>)}</div>}
     {err && <p className="alert" role="alert">{err}</p>}

@@ -8,7 +8,7 @@ export const PREVIEW = import.meta.env.MODE === 'preview';
 async function call(path, body) {
   const res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || 'Something went wrong. Please try again.');
+  if (!res.ok) throw Object.assign(new Error(json.error || (res.status === 429 && 'Too many tries. Please wait a few minutes.') || json.message || 'Something went wrong. Please try again.'), { code: json.code });
   return json;
 }
 // In the claude.ai preview there is no server, so the coach asks Claude through the page itself.
@@ -16,10 +16,19 @@ const getSample = () => Promise.race([Promise.resolve(window.claude?.use?.('samp
 let sample = null;
 export const getStatus = async () => {
   if (!PREVIEW) return call('/api/status');
-  return { plaid: false, ai: false, linked: false };
+  return { accounts: false, plaid: false, ai: false, linked: false, user: null, progress: null };
 };
 export const previewAI = async () => Boolean(PREVIEW && (sample = sample || await getSample()));
 export const getAnalysis = () => (PREVIEW ? Promise.resolve(analyze(demoData())) : call('/api/analysis'));
+const auth = (path, body = {}) => call(`/api/auth/${path}`, body);
+export const signUp = (name, email, password) => auth('sign-up/email', { name, email, password, callbackURL: '/' });
+export const signIn = (email, password) => auth('sign-in/email', { email, password, callbackURL: '/' });
+export const signOut = () => auth('sign-out');
+export const forgotPassword = (email) => auth('request-password-reset', { email, redirectTo: '/?reset=1' });
+export const resetPassword = (token, newPassword) => auth('reset-password', { token, newPassword });
+export const changePassword = (currentPassword, newPassword) => auth('change-password', { currentPassword, newPassword, revokeOtherSessions: true });
+export const deleteAccount = (password) => auth('delete-user', { password });
+export const saveProgress = (p) => call('/api/progress', p);
 export const disconnect = () => call('/api/disconnect', {});
 export async function askCoach(a, messages) {
   if (!PREVIEW) return (await call('/api/coach', { consent: true, messages })).answer;

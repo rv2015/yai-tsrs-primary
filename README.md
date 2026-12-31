@@ -9,7 +9,7 @@ Learn how businesses and the stock market work, starting from the companies behi
 - **Coach:** an AI model that explains businesses and markets using the learner's own companies. It never recommends a stock.
 - **Money Drive (3D):** a short extra on debt, saving and scams.
 
-## Run it
+## Run it on your computer
 
 Needs Node.js 22 or newer.
 
@@ -19,23 +19,48 @@ cp .env.example .env
 npm run dev
 ```
 
-Open http://127.0.0.1:5180. Without keys, the app uses sample bank data and built-in tips.
+Open http://localhost:5180. Without keys, the app uses sample bank data and built-in tips. Accounts work straight away.
 
-| Setting | What it turns on |
+Other commands: `npm test`, `npm run dev:ui` (hot reload for page work, alongside `npm run dev`), and `npm run build:preview` for a single HTML file with sample data and no accounts.
+
+## Deploy with pull requests
+
+The app runs on Cloudflare Workers. Cloudflare builds every pull request with its own test link, and merging to `main` updates the live site.
+
+1. In the Cloudflare dashboard, go to Workers & Pages, create a Worker from this GitHub repository and name it `moneyscape`.
+2. Build command: `npm run build`. Deploy command: `npx wrangler deploy`. Preview command: `npx wrangler preview`. Turn on builds for preview branches.
+3. Add the secrets below to the live Worker, and a separate set to Previews Base.
+4. Turn on Cloudflare Access for preview links. They are public otherwise.
+
+| Secret | What it does |
 |---|---|
-| `PLAID_CLIENT_ID`, `PLAID_SECRET` | Connect my bank. Start with Plaid's free Sandbox and its test login |
+| `AUTH_SECRET` | Turns on accounts. Make one with `openssl rand -base64 48`, different for live and previews. Changing it signs everyone out and disconnects their banks from the app |
+| `PLAID_CLIENT_ID`, `PLAID_SECRET` | Connect my bank. Use Plaid Sandbox keys for previews |
 | `AI_API_KEY` | The AI coach (Groq by default, or any OpenAI-compatible service) |
 
-Other commands: `npm test`, `npm run build` then `npm start`, and `npm run build:preview` for a single HTML file with sample data.
+For real banks, change the top-level `PLAID_ENV` in `wrangler.jsonc` to `production`. The app then only lets people with a confirmed email connect a bank.
 
-## Privacy
+### Email
 
-- Plaid tokens and transactions stay on the server, in memory, and disappear on restart. Transactions are never sent to the browser.
-- The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, only after they agree. It gets no personal names, dates, accounts, other shops or single transactions.
+Confirming addresses and resetting passwords needs a domain in Cloudflare Email Sending and the Workers Paid plan. Once the domain is ready, add this to `wrangler.jsonc` and set `EMAIL_FROM` under `vars`:
+
+```jsonc
+"send_email": [{ "name": "EMAIL" }]
+```
+
+Until then people can sign up without confirming their address, and a forgotten password cannot be reset.
+
+## How data is kept
+
+- Accounts use [Better Auth](https://better-auth.com). Passwords are hashed, sign-in tries are limited, and sessions last 14 days.
+- Each person has their own storage object. Plaid tokens and results are encrypted in it with AES-GCM. Raw transactions are never stored or sent to the browser.
+- A bank is disconnected when the person asks, deletes their account, or has not visited for 90 days.
+- The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, only after they agree. It gets no names, email addresses, dates, accounts, other shops or single transactions.
 - Plaid access is read-only (the transactions product). The app cannot move money.
+- All sign-ins go through one storage object, which suits an early launch. Split it before expecting many sign-ins per second.
 
 ## Before real users
 
-This is a prototype. It still needs sign-in, encrypted token storage, a privacy policy, Plaid production approval, a legal review of the financial content, and an age and parental consent plan if children will use it.
+Set up email, publish a privacy policy and terms, get Plaid production approval and a legal review of the financial content, and decide on an age limit or parental consent if children will use it.
 
 All game news, prices and company accounts are invented. Cost splits are rounded teaching examples. The company list in `shared/business.js` was written by hand, so check tickers and descriptions before launch.
