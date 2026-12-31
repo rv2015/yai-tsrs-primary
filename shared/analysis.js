@@ -1,0 +1,117 @@
+const DAY = 86400000;
+const MONTH = 30;
+const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
+const r0 = (n) => Math.round(n);
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+
+const LABELS = {
+  housing: 'Rent and bills', groceries: 'Groceries', transport: 'Transport', health: 'Health', debt: 'Loan payments',
+  dining: 'Eating out', shopping: 'Shopping', fun: 'Entertainment', travel: 'Travel', personal: 'Personal care',
+  fees: 'Fees and interest', other: 'Everything else',
+};
+const GROUP = {
+  housing: 'needs', groceries: 'needs', transport: 'needs', health: 'needs', debt: 'needs', fees: 'needs',
+  dining: 'wants', shopping: 'wants', fun: 'wants', travel: 'wants', personal: 'wants', other: 'wants',
+};
+
+export function classify(t) {
+  const p = t.personal_finance_category?.primary || '';
+  const d = t.personal_finance_category?.detailed || '';
+  if (p === 'INCOME') return 'income';
+  if (/^TRANSFER_OUT.*(SAVINGS|INVESTMENT)/.test(d)) return 'saving';
+  if (p.startsWith('TRANSFER')) return 'ignore';
+  // Card bills repay purchases that are already counted individually.
+  if (/CREDIT_CARD_PAYMENT/.test(d)) return 'ignore';
+  if (p === 'LOAN_PAYMENTS') return 'debt';
+  if (p === 'BANK_FEES') return 'fees';
+  if (p === 'RENT_AND_UTILITIES') return 'housing';
+  if (p === 'FOOD_AND_DRINK') return /GROCERIES/.test(d) ? 'groceries' : 'dining';
+  if (p === 'TRANSPORTATION') return 'transport';
+  if (p === 'MEDICAL') return 'health';
+  if (p === 'GENERAL_MERCHANDISE') return 'shopping';
+  if (p === 'ENTERTAINMENT') return 'fun';
+  if (p === 'TRAVEL') return 'travel';
+  if (p === 'PERSONAL_CARE') return 'personal';
+  return 'other';
+}
+
+// Same merchant, similar amount, roughly monthly.
+export function findSubscriptions(rows) {
+  const by = new Map();
+  for (const t of rows) {
+    if (!['fun', 'personal', 'other', 'shopping'].includes(t.cat) || t.amount <= 0) continue;
+    const k = t.merchant_name || t.name;
+    by.set(k, [...(by.get(k) || []), t]);
+  }
+  const out = [];
+  for (const [name, list] of by) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => a.time - b.time);
+    const mean = sum(list, (t) => t.amount) / list.length;
+    const steady = list.every((t) => Math.abs(t.amount - mean) <= mean * 0.1);
+    const monthly = list.every((t, i) => !i || (t.time - list[i - 1].time) / DAY >= 25 && (t.time - list[i - 1].time) / DAY <= 36);
+    if (steady && monthly) out.push({ name, monthly: Math.round(mean * 100) / 100 });
+  }
+  return out.sort((a, b) => b.monthly - a.monthly);
+}
+
+export function analyze({ accounts = [], transactions = [], source }, now = Date.now()) {
+  const rows = transactions
+    .filter((t) => !t.pending)
+    .map((t) => ({ ...t, time: Date.parse(t.date), cat: classify(t) }))
+    .filter((t) => now - t.time <= 91 * DAY);
+  const oldest = rows.length ? Math.min(...rows.map((t) => t.time)) : now;
+  const months = Math.max(1, Math.min(3, (Math.floor((now - oldest) / DAY) + 1) / MONTH));
+
+  const monthlyOf = (c) => sum(rows.filter((t) => t.cat === c), (t) => t.amount) / months;
+  const income = Math.max(0, -monthlyOf('income'));
+  const saving = Math.max(0, monthlyOf('saving'));
+  const categories = Object.keys(LABELS)
+    .map((id) => ({ id, label: LABELS[id], group: GROUP[id], monthly: r0(Math.max(0, monthlyOf(id))) }))
+    .filter((c) => c.monthly > 0)
+    .sort((a, b) => b.monthly - a.monthly);
+  const of = (id) => categories.find((c) => c.id === id)?.monthly || 0;
+  const needs = sum(categories.filter((c) => c.group === 'needs'), (c) => c.monthly);
+  const wants = sum(categories.filter((c) => c.group === 'wants'), (c) => c.monthly);
+  const spending = needs + wants;
+
+  const bal = (type) => sum(accounts.filter((a) => a.type === type), (a) => a.balances?.current || 0);
+  const cash = bal('depository');
+  const cardDebt = Math.max(0, bal('credit'));
+  const invested = bal('investment');
+  const left = r0(income - spending);
+  const runway = needs > 0 ? cash / needs : 0;
+  const subscriptions = findSubscriptions(rows);
+  const subsTotal = sum(subscriptions, (s) => s.monthly);
+
+  const insights = [];
+  if (cardDebt > 0 && of('fees') > 0)
+    insights.push({ id: 'debt', title: 'Your cards are charging you', value: of('fees'), text: `You carry $${fmt(cardDebt)} on cards and pay about $${fmt(of('fees'))} a month in fees and interest. Paying that down is a certain saving, which no investment can promise.`, lesson: 'debt' });
+  if (runway < 3)
+    insights.push({ id: 'fund', title: 'Your safety net is thin', value: runway, text: `Your cash covers about ${runway.toFixed(1)} months of needs. Three to six months is a common target before taking bigger investing risks.`, lesson: 'fund' });
+  if (income && of('dining') > income * 0.06)
+    insights.push({ id: 'dining', title: 'Eating out adds up', value: of('dining'), text: `About $${fmt(of('dining'))} a month goes on eating out. Cutting a quarter frees up $${fmt(of('dining') * 0.25)} a month.`, lesson: 'budget' });
+  if (subscriptions.length)
+    insights.push({ id: 'subs', title: `${subscriptions.length} repeating ${subscriptions.length === 1 ? 'payment' : 'payments'} found`, value: subsTotal, text: `${subscriptions.slice(0, 3).map((s) => s.name).join(', ')} cost $${fmt(subsTotal)} a month, or $${fmt(subsTotal * 12)} a year. Keep the ones you use.`, lesson: 'budget' });
+  if (left > 0)
+    insights.push({ id: 'surplus', title: 'You have room to grow', value: left, text: `After spending, about $${fmt(left)} a month is left. Giving it a job is where investing starts.`, lesson: 'compound' });
+  else if (income)
+    insights.push({ id: 'gap', title: 'More is going out than coming in', value: left, text: `You spend about $${fmt(-left)} a month more than you earn. Close that gap before investing.`, lesson: 'budget' });
+
+  return {
+    source, months: Math.round(months * 10) / 10, count: rows.length,
+    income: r0(income), spending, needs, wants, left, saving: r0(saving),
+    cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested),
+    runway: Math.round(runway * 10) / 10, categories, subscriptions, subsTotal: r0(subsTotal), insights,
+  };
+}
+
+// The only thing the AI model ever receives: rounded totals. No names, merchants, dates or account details.
+export function aiSummary(a) {
+  return {
+    monthly_income: a.income, monthly_needs: a.needs, monthly_wants: a.wants, monthly_left_over: a.left,
+    monthly_moved_to_savings: a.saving, cash: a.cash, credit_card_debt: a.cardDebt, invested: a.invested,
+    months_of_needs_covered: a.runway, repeating_payments_count: a.subscriptions.length, repeating_payments_monthly: a.subsTotal,
+    spending_by_category: Object.fromEntries(a.categories.map((c) => [c.label, c.monthly])),
+  };
+}
