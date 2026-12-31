@@ -5,8 +5,8 @@ Learn how businesses and the stock market work, starting from the companies behi
 - **Companies:** finds the public companies in 90 days of bank data (through Plaid) and shows how each kind of business makes money.
 - **Run the Business (3D):** run a shop, make a profit, sell shares in an IPO, then live with shareholders' expectations.
 - **Stock City (3D):** own the industries you buy from, predict how news moves their shares, and see why.
-- **Normal mode:** seven lessons with hands-on labs: shares, profit, share prices, a live order book, reading companies, diversification, and a short check before investing.
-- **Coach:** an AI model that explains businesses and markets using the learner's own companies. It never recommends a stock.
+- **Lessons (normal mode):** seven lessons with hands-on labs: shares, profit, share prices, a live order book, reading companies, diversification, and a short check before investing.
+- **Ask Penny:** an AI coach that explains businesses and markets using the learner's own companies. It never recommends a stock.
 - **Money Drive (3D):** a short extra on debt, saving and scams.
 
 ## Run it on your computer

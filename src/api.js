@@ -65,7 +65,7 @@ export function builtInTip(q, a) {
   const t = q.toLowerCase();
   const c = a.companies.find((x) => t.includes(x.name.toLowerCase())) || (/make money|business|profit/.test(t) && a.companies[0]);
   if (c) { const b = TYPES[c.type]; return `${c.name}: ${b.how} ${c.note} In a typical ${b.noun}, the biggest cost is ${b.split[0][0].toLowerCase()}, around $${b.split[0][1]} of every $100, and about $${profitShare(c.type)} is left as profit. What do you think would happen to that profit if its biggest cost went up?`; }
-  if (/good news|fall|drop|price|move/.test(t)) return 'A share price already includes what buyers expect. If they hoped for great results and get only good ones, the price can fall. Try the share price lab in normal mode to see it happen.';
+  if (/good news|fall|drop|price|move/.test(t)) return 'A share price already includes what buyers expect. If they hoped for great results and get only good ones, the price can fall. Try the share price lab in Lessons to see it happen.';
   if (/index|fund|start|invest/.test(t)) return `An index fund owns a little of hundreds of companies, so one failure hurts less. It can still lose value. ${a.cardDebt ? 'Expensive card debt and an emergency fund usually come first.' : 'Keep an emergency fund first.'}`;
   return 'Ask how a company you buy from makes money, why share prices move, or what an index fund is.';
 }
