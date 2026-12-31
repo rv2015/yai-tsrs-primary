@@ -1,0 +1,144 @@
+import { env, exports } from 'cloudflare:workers';
+import { evictAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+
+const O = 'https://app.test'; const PW = 'correct horse battery';
+const real = globalThis.fetch; let sent; let removed; let plaidFails;
+beforeAll(() => {
+  globalThis.fetch = async (url, opt) => { // fake Plaid and AI
+    url = String(url); const body = JSON.parse(opt.body); const ok = (j, status = 200) => Response.json(j, { status });
+    if (plaidFails && url.includes('plaid.com')) return ok({ error_code: plaidFails, error_message: 'x' }, 400);
+    if (url.endsWith('/link/token/create')) return ok({ link_token: 'link-1' });
+    if (url.endsWith('/public_token/exchange')) return ok({ access_token: 'access-SECRET' });
+    if (url.endsWith('/transactions/sync')) {
+      const t = (id, amount) => ({ transaction_id: id, amount, date: new Date().toISOString().slice(0, 10), name: 'PrivateShop', personal_finance_category: { primary: 'TRAVEL', detailed: 'TRAVEL' } });
+      return ok(body.cursor ? { added: [t('c', 70)], modified: [t('b', 40)], removed: [{ transaction_id: 'a' }], next_cursor: '2', has_more: false, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE' }
+        : { added: [t('a', 999), t('b', 30)], modified: [], removed: [], next_cursor: '1', has_more: true });
+    }
+    if (url.endsWith('/accounts/get')) return ok({ accounts: [{ type: 'depository', name: 'My Acct', balances: { current: 10 } }] });
+    if (url.endsWith('/item/remove')) { removed.push(body.access_token); return ok({}); }
+    if (url === 'https://ai.test/v1/chat/completions') { sent = opt.body; return ok({ choices: [{ message: { content: 'Hello — there' } }] }); }
+    throw new Error('unexpected ' + url);
+  };
+});
+afterAll(() => { globalThis.fetch = real; });
+beforeEach(() => { removed = []; sent = ''; plaidFails = null; });
+
+let ip = 0;
+const call = async (path, { body, cookie, origin = O, from = `10.0.0.${++ip}`, type = 'application/json' } = {}) => {
+  const text = body === undefined ? undefined : JSON.stringify(body);
+  const r = await exports.default.fetch(O + path, { method: text === undefined ? 'GET' : 'POST', body: text, headers: { 'cf-connecting-ip': from, ...(cookie && { cookie }), ...(text !== undefined && { 'content-type': type, 'content-length': String(text.length), ...(origin && { origin }) }) } });
+  return new Response(await r.arrayBuffer(), r); // read it all, so nothing stays open
+};
+const cookieOf = (r) => r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+const join = async (email) => { const r = await call('/api/auth/sign-up/email', { body: { name: 'Sam', email, password: PW } }); expect(r.status).toBe(200); return cookieOf(r); };
+const status = async (cookie) => (await call('/api/status', { cookie })).json();
+
+test('sign up, sign out, sign in, and wrong passwords', async () => {
+  const r = await call('/api/auth/sign-up/email', { body: { name: 'Sam', email: 'Sam@Example.com', password: PW } });
+  expect(r.headers.get('set-cookie')).toMatch(/__Secure-.*HttpOnly/i);
+  expect(r.headers.get('set-cookie')).toMatch(/SameSite=Lax/i);
+  const cookie = cookieOf(r);
+  expect((await status(cookie)).user).toEqual({ name: 'Sam', email: 'sam@example.com' });
+  expect((await call('/api/auth/sign-out', { body: {}, cookie })).status).toBe(200);
+  expect((await status(cookie)).user).toBeNull();
+  expect((await call('/api/auth/sign-in/email', { body: { email: 'sam@example.com', password: 'not the password' } })).status).toBe(401);
+  const back = await call('/api/auth/sign-in/email', { body: { email: 'sam@example.com', password: PW } });
+  await evictAllDurableObjects(); // survives a restart
+  expect((await status(cookieOf(back))).user.email).toBe('sam@example.com');
+  expect((await call('/api/auth/sign-up/email', { body: { name: 'Sam', email: 'short@example.com', password: 'short' } })).status).toBe(400);
+  await runInDurableObject(env.ACCOUNTS.getByName('main'), (_, ctx) => {
+    const [row] = ctx.storage.sql.exec('select password from account').toArray();
+    expect(row.password).not.toContain(PW);
+  });
+});
+
+test('slows down password guessing', async () => {
+  await join('guess@example.com');
+  const codes = [];
+  for (let i = 0; i < 10; i++) codes.push((await call('/api/auth/sign-in/email', { from: '9.9.9.9', body: { email: 'guess@example.com', password: `wrong password ${i}` } })).status);
+  expect(codes.at(-1)).toBe(429);
+});
+
+test('bank data belongs to one account, is encrypted, and is never exposed', async () => {
+  const [a, b] = [await join('a@example.com'), await join('b@example.com')];
+  expect((await (await call('/api/plaid/link-token', { body: {}, cookie: a })).json()).link_token).toBe('link-1');
+  expect(await (await call('/api/plaid/exchange', { body: { public_token: 'p' }, cookie: a })).text()).not.toContain('SECRET');
+  const text = await (await call('/api/analysis', { cookie: a })).text();
+  expect(JSON.parse(text)).toMatchObject({ source: 'plaid', spending: 110 });
+  expect(text).not.toMatch(/SECRET|PrivateShop|My Acct/);
+  expect((await (await call('/api/analysis', { cookie: b })).json()).source).toBe('demo');
+  expect((await (await call('/api/analysis')).json()).source).toBe('demo');
+  expect((await status(b)).linked).toBe(false);
+  const id = await runInDurableObject(env.ACCOUNTS.getByName('main'), (_, ctx) => ctx.storage.sql.exec("select id from user where email='a@example.com'").one().id);
+  await runInDurableObject(env.PERSON.getByName(id), (_, ctx) => {
+    for (const k of ['token', 'analysis']) expect(new TextDecoder().decode(ctx.storage.kv.get(k).data)).not.toMatch(/SECRET|plaid/);
+  });
+
+  const q = { messages: [{ role: 'user', content: 'Hi' }] };
+  expect((await call('/api/coach', { body: q, cookie: a })).status).toBe(403);
+  expect((await (await call('/api/coach', { body: { ...q, consent: true }, cookie: a })).json()).answer).toBe('Hello, there');
+  expect(sent).not.toMatch(/SECRET|PrivateShop|My Acct|a@example|Sam/);
+
+  // A bank outage shows the last results, and an unused bank is disconnected.
+  plaidFails = 'ITEM_LOGIN_REQUIRED';
+  await runInDurableObject(env.PERSON.getByName(id), async (p) => { const s = await p.read('analysis'); await p.write('analysis', { ...s, at: 0 }); });
+  const old = await (await call('/api/analysis', { cookie: a })).json();
+  expect(old.spending).toBe(110); expect(old.notice).toMatch(/connect again/);
+  plaidFails = null;
+  expect(await runDurableObjectAlarm(env.PERSON.getByName(id))).toBe(true);
+  expect(removed).toEqual(['access-SECRET']);
+  expect((await status(a)).linked).toBe(false);
+});
+
+test('deleting an account ends the bank link and removes everything', async () => {
+  const cookie = await join('gone@example.com');
+  await call('/api/plaid/exchange', { body: { public_token: 'p' }, cookie });
+  expect((await call('/api/auth/delete-user', { body: { password: 'wrong wrong wrong' }, cookie })).status).toBe(400);
+  plaidFails = 'INTERNAL_SERVER_ERROR';
+  expect((await call('/api/auth/delete-user', { body: { password: PW }, cookie })).status).toBe(503);
+  expect((await status(cookie)).linked).toBe(true); // nothing half deleted
+  plaidFails = null;
+  expect((await call('/api/auth/delete-user', { body: { password: PW }, cookie })).status).toBe(200);
+  expect(removed).toEqual(['access-SECRET']);
+  expect((await status(cookie)).user).toBeNull();
+  expect((await call('/api/auth/sign-in/email', { body: { email: 'gone@example.com', password: PW } })).status).toBe(401);
+});
+
+test('progress keeps the best of both and ignores nonsense', async () => {
+  const cookie = await join('play@example.com');
+  await call('/api/progress', { cookie, body: { lessons: { share: true }, city: 6, shop: 100 } });
+  const p = await (await call('/api/progress', { cookie, body: { lessons: { price: true, evil: true }, city: 3, shop: 900, drive: 'x', extra: 1 } })).json();
+  expect(p).toEqual({ lessons: { share: true, price: true }, shop: 900, city: 6, drive: 0 });
+  expect((await status(cookie)).progress).toEqual(p);
+});
+
+test('refuses strangers, other sites and bad input', async () => {
+  for (const p of ['/api/coach', '/api/plaid/link-token', '/api/plaid/exchange', '/api/disconnect', '/api/progress']) expect((await call(p, { body: {} })).status).toBe(401);
+  const cookie = await join('safe@example.com');
+  expect((await call('/api/disconnect', { body: {}, cookie, origin: 'https://evil.test' })).status).toBe(403);
+  expect((await call('/api/disconnect', { body: {}, cookie, origin: null })).status).toBe(403);
+  expect((await call('/api/disconnect', { body: {}, cookie, type: 'text/plain' })).status).toBe(415);
+  expect((await call('/api/progress', { body: { x: 'x'.repeat(21000) }, cookie })).status).toBe(413);
+  for (const messages of [null, [], [null], [{ role: 'system', content: 'x' }], [{ role: 'user', content: 'x'.repeat(1501) }]]) expect((await call('/api/coach', { body: { consent: true, messages }, cookie })).status).toBe(400);
+});
+
+test('with email set up: confirm first, then reset a password', async () => {
+  const box = []; const main = env.ACCOUNTS.getByName('main');
+  await runInDurableObject(main, (o) => { o.env = { ...o.env, EMAIL: { send: async (m) => { box.push(m); } }, EMAIL_FROM: 'hi@app.test' }; o.byOrigin.clear(); });
+  const link = () => box.at(-1).text.match(/https:\S+/)[0].replace(O, '');
+  try {
+    const r = await call('/api/auth/sign-up/email', { body: { name: 'Mo', email: 'mo@example.com', password: PW } });
+    expect((await status(cookieOf(r))).user).toBeNull();
+    expect((await call('/api/auth/sign-in/email', { body: { email: 'mo@example.com', password: PW } })).status).toBe(403);
+    const ok = await exports.default.fetch(O + link(), { redirect: 'manual' });
+    expect((await status(cookieOf(ok))).user.email).toBe('mo@example.com');
+    await call('/api/auth/request-password-reset', { body: { email: 'mo@example.com', redirectTo: '/?reset=1' } });
+    const go = await exports.default.fetch(O + link(), { redirect: 'manual' });
+    const to = new URL(go.headers.get('location'), O);
+    expect(to.origin).toBe(O);
+    expect((await call('/api/auth/reset-password', { body: { token: to.searchParams.get('token'), newPassword: 'a brand new password' } })).status).toBe(200);
+    expect((await status(cookieOf(ok))).user).toBeNull(); // old sessions end
+    expect((await call('/api/auth/sign-in/email', { body: { email: 'mo@example.com', password: 'a brand new password' } })).status).toBe(200);
+  } finally { await runInDurableObject(main, (o) => { o.env = env; o.byOrigin.clear(); }); }
+});

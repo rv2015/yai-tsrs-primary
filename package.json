@@ -5,25 +5,32 @@
   "type": "module",
   "description": "Learn money and investing from your own numbers, in 3D games or guided lessons.",
   "scripts": {
-    "dev": "node server/index.js --dev",
+    "dev": "vite build && wrangler dev --port 5180",
+    "dev:ui": "vite",
     "build": "vite build",
     "build:preview": "vite build --mode preview",
-    "start": "node server/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js && vitest run",
+    "deploy": "wrangler deploy"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "@fontsource-variable/mulish": "^6.0.2",
-    "express": "^5.3.0",
+    "better-auth": "^1.7.32",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@vitejs/plugin-react": "^6.4.0",
     "vite": "^8.4.6",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "ws": "8.23.4"
   }
 }

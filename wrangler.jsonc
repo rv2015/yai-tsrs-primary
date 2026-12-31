@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "moneyscape",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Accounts" }, { "name": "PERSON", "class_name": "Person" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "Person"] }],
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // The live site. Keys and AUTH_SECRET are added as secrets, never here.
+  "vars": { "PLAID_ENV": "sandbox" },
+  // Pull request test links. They get their own accounts and data, and only ever use Plaid's fake banks.
+  "previews": {
+    "vars": { "PLAID_ENV": "sandbox" },
+    "observability": { "enabled": true, "traces": { "enabled": true } },
+    "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Accounts" }, { "name": "PERSON", "class_name": "Person" }] }
+  }
+}

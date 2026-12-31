@@ -5,3 +5,5 @@ dist-preview
 .env.*
 !.env.example
 preview-page
+.wrangler
+.dev.vars*
