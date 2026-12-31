@@ -1,57 +1,67 @@
-// The drawn parts of the app: Penny the guide, the shop street and the menu icons.
-const MOUTH = { hi: 'M45 66q15 16 30 0', happy: 'M42 63h36q-3 20-18 20t-18-20z', think: 'M51 72q9-6 18 0' };
+// All drawings use one ink outline and the five brand colours, like a two-colour print.
+const Y = '#f3af00'; const B = '#207796'; const L = '#dff3fa'; const K = '#201600'; const W = '#ffffff';
+const R = (x, y, w, h, f = W, more) => <rect x={x} y={y} width={w} height={h} fill={f} {...more} />;
+const P = (d, f = 'none', more) => <path d={d} fill={f} {...more} />;
+const C = (x, y, r, f = W) => <circle cx={x} cy={y} r={r} fill={f} />;
+const each = (list, fn) => list.map((v, i) => <g key={i}>{fn(v, i)}</g>);
+const Ink = ({ children, ...p }) => <svg aria-hidden="true" fill="none" stroke={K} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" {...p}>{children}</svg>;
 
+const FACE = { hi: 'M43 68q15 13 32-1', happy: 'M41 65q17 20 36-1-18 5-36 1z', think: 'M51 73l19-4' };
 export function Penny({ mood = 'hi', size = 120 }) {
-  return <svg className={`penny ${mood}`} width={size} height={size * 1.12} viewBox="0 0 120 134" aria-hidden="true">
-    <ellipse cx="60" cy="129" rx="30" ry="4" fill="#201600" opacity=".16" />
-    <path d="M48 106v18h-9M72 106v18h9" fill="none" stroke="#201600" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-    <path d={mood === 'think' ? 'M100 72q14 12-14 14' : mood === 'happy' ? 'M102 52l12-20' : 'M12 72q-8 8-4 20'} fill="none" stroke="#201600" strokeWidth="6" strokeLinecap="round" />
-    <path className="wave" d={mood === 'happy' ? 'M18 52L6 32' : mood === 'think' ? 'M14 74q-10 8-4 20' : 'M104 56l12-22'} fill="none" stroke="#201600" strokeWidth="6" strokeLinecap="round" />
-    <circle cx="60" cy="62" r="50" fill="#c98500" /><circle cx="60" cy="58" r="50" fill="#f3af00" /><circle cx="60" cy="58" r="41" fill="#ffc93d" />
-    <path d="M27 42q7-15 21-20" fill="none" stroke="#fff3cf" strokeWidth="6" strokeLinecap="round" />
-    <g className="eyes" fill="#201600"><ellipse cx="45" cy="50" rx="5.5" ry="7.5" /><ellipse cx="75" cy="50" rx="5.5" ry="7.5" /><circle cx="47" cy="47" r="2" fill="#fff" /><circle cx="77" cy="47" r="2" fill="#fff" /></g>
-    {mood === 'think' && <path d="M38 36l12 2M70 33l12-3" stroke="#201600" strokeWidth="4" strokeLinecap="round" />}
-    <circle cx="33" cy="63" r="6" fill="#f08a3c" opacity=".55" /><circle cx="87" cy="63" r="6" fill="#f08a3c" opacity=".55" />
-    <path d={MOUTH[mood]} fill={mood === 'happy' ? '#201600' : 'none'} stroke="#201600" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>;
+  return <Ink className={`penny ${mood}`} width={size} height={size * 1.12} viewBox="0 0 120 134" strokeWidth="3.6">
+    <path d="M47 103l-1 24-10 1M73 103l2 24 11-1" strokeWidth="5" />
+    <path d={mood === 'think' ? 'M103 72q12 13-13 13' : mood === 'happy' ? 'M101 48l13-19' : 'M14 71Q5 80 10 93'} strokeWidth="5" />
+    <path className="wave" d={mood === 'happy' ? 'M19 50L7 30' : mood === 'think' ? 'M15 74Q5 83 11 95' : 'M103 54l12-21'} strokeWidth="5" />
+    <circle cx="65" cy="63" r="46" fill={Y} stroke="none" /><path d="M59 11c27-1 48 20 48 47s-20 48-47 48-48-20-48-47 20-47 47-48z" />
+    <path d="M22 60c0-22 16-38 38-38" strokeWidth="2" />
+    {Array.from({ length: 34 }, (_, i) => { const a = (i / 34) * Math.PI * 2 + 0.05; const d = i % 3 ? 5 : 7; return <path key={i} d={`M${60 + Math.cos(a) * (47 - d)} ${58.500 + Math.sin(a) * (47 - d)}L${60 + Math.cos(a) * 47} ${58.500 + Math.sin(a) * 47}`} strokeWidth="1.8" />; })}
+    <g className="eyes"><path d="M46 45v9M75 44v9" strokeWidth="6.500" /></g><path d="M60 50q6 9-2 10" strokeWidth="2.6" />
+    {mood === 'think' && <path d="M39 37l11-3M70 33l12 2" />}<path d={FACE[mood]} fill={mood === 'happy' ? K : 'none'} />
+  </Ink>;
 }
-export const Says = ({ mood, children, size = 84 }) => <div className="says"><Penny mood={mood} size={size} /><div className="bubble">{children}</div></div>;
+export const Says = ({ mood, children, size = 92 }) => <div className="says"><Penny mood={mood} size={size} /><div className="bubble">{children}</div></div>;
 
-// One simple picture per kind of business, drawn in a 48 by 48 box.
-const GOODS = {
-  cafe: <><path d="M10 18h24v12a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10z" fill="#fff" /><path d="M34 21h4a4 4 0 0 1 0 11h-5" fill="none" stroke="#fff" strokeWidth="4" /><path d="M17 13q-3-4 0-7M26 13q-3-4 0-7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></>,
-  restaurant: <><path d="M8 21q2-13 16-13t16 13z" fill="#f3af00" /><path d="M7 24h34v5q-4 4-8 0-5 4-9 0-5 4-9 0-4 4-8 0z" fill="#6fae52" /><path d="M8 33h32q0 8-8 8H16q-8 0-8-8z" fill="#c98500" /></>,
-  grocery: <><path d="M24 14c-12-5-17 5-14 15 3 11 9 14 14 11 5 3 11 0 14-11 3-10-2-20-14-15z" fill="#d9483b" /><path d="M24 15q-1-6 3-10" fill="none" stroke="#201600" strokeWidth="3" strokeLinecap="round" /><path d="M27 10q3-6 10-5-2 7-10 5z" fill="#6fae52" /></>,
-  clothing: <path d="M17 8q7 7 14 0l12 7-5 10-5-2v18H15V23l-5 2-5-10z" fill="#fff" />,
-  online: <><path d="M7 16l17-8 17 8v18l-17 8-17-8z" fill="#e0a24a" /><path d="M7 16l17 8 17-8-17-8z" fill="#f2c27a" /><path d="M24 24v18" stroke="#b3772a" strokeWidth="2.5" /><path d="M15 12l17 8v7" fill="none" stroke="#fff" strokeWidth="4" /></>,
-  streaming: <><rect x="5" y="9" width="38" height="26" rx="5" fill="#201600" /><path d="M20 15l12 7-12 7z" fill="#f3af00" /><path d="M16 40h16" stroke="#201600" strokeWidth="4" strokeLinecap="round" /></>,
-  delivery: <><path d="M24 4a15 15 0 0 1 15 15c0 11-15 25-15 25S9 30 9 19A15 15 0 0 1 24 4z" fill="#d9483b" /><circle cx="24" cy="19" r="6.5" fill="#fff" /></>,
-  fitness: <><path d="M12 24h24" stroke="#fff" strokeWidth="5" /><rect x="9" y="12" width="7" height="24" rx="3" fill="#201600" /><rect x="32" y="12" width="7" height="24" rx="3" fill="#201600" /><path d="M5 18v12M43 18v12" stroke="#201600" strokeWidth="5" strokeLinecap="round" /></>,
-  telecom: <><rect x="13" y="4" width="22" height="40" rx="5" fill="#201600" /><rect x="16" y="9" width="16" height="27" rx="1" fill="#dff3fa" /><path d="M20 31v-5M24 31v-10M28 31V16" stroke="#207796" strokeWidth="3" /></>,
-  devices: <><rect x="9" y="10" width="30" height="21" rx="3" fill="#201600" /><rect x="12" y="13" width="24" height="15" fill="#dff3fa" /><path d="M4 36h40" stroke="#201600" strokeWidth="5" strokeLinecap="round" /></>,
-  travel: <path d="M21 6q3-4 6 0v12l16 10v5l-16-5v8l5 4v3l-8-2-8 2v-3l5-4v-8L5 33v-5l16-10z" fill="#fff" />,
+const Awning = ({ x, y, w, c }) => { const n = Math.round(w / 13); const s = w / n; return each(Array.from({ length: n }), (_, i) => P(`M${x + i * s} ${y}h${s}l${(i + 1 - n / 2) * 0.9} 20h${-s - 0.9}z`, i % 2 ? W : c)); };
+const Door = ({ x, f = K, y = 172 }) => <>{R(x, y, 26, 240 - y, f)}{R(x + 5, y + 6, 16, 28, L)}<path d={`M${x + 21} ${y + 42}v6`} stroke={W} /></>;
+
+// Each kind of business gets its own building. `g` is the glass colour: lit when chosen.
+const BUILD = {
+  cafe: [122, [8, 116, 106, 25, K, W], (g) => <>{P('M8 240V98L61 50l53 48v142z', W)}{P('M84 70V42h14v41', B)}{C(61, 92, 11, g)}{P('M61 81v22M50 92h22')}{R(18, 160, 54, 54, g)}{P('M32 184h24v9q0 12-12 12t-12-12zM56 187q9 0 8 7-1 5-9 5', W)}{P('M39 178q-4-5 0-9M48 178q-4-5 0-9')}<Door x={80} f={B} /><Awning x={8} y={141} w={106} c={Y} /></>],
+  restaurant: [134, [10, 122, 114, 26, W, K], (g) => <>{P('M42 84V70M92 84V70')}{P('M30 54q3-26 37-26t37 26z', Y)}{P('M52 40l4-3M66 36l4 2M80 42l4-2')}{P('M27 54h80v7H27z', W)}{P('M31 61h72q0 11-9 11H40q-9 0-9-11z', Y)}{P('M10 240V98h16V84h82v14h16v142z', L)}{each([16, 88], (x) => <>{R(x, 162, 30, 48, g)}{P(`M${x + 6} 210v-13h18v13M${x + 15} 197v-10`)}{C(x + 15, 176, 4, W)}</>)}<Door x={54} /><Awning x={10} y={148} w={114} c={W} /></>],
+  grocery: [176, [10, 112, 156, 30, B, W], (g) => <>{R(10, 100, 156, 140, L)}{R(4, 92, 168, 12, W)}{R(20, 164, 104, 46, g)}{P('M20 188h104')}{each([28, 42, 56, 70, 84, 98], (x, i) => <>{R(x, 172 - (i % 2) * 3, 8, 16 + (i % 2) * 3, i % 3 ? W : B)}{C(x + 8, 202, 5, i % 2 ? W : B)}</>)}<Door x={132} f={B} /><Awning x={10} y={142} w={156} c={Y} />{each([18, 58, 98], (x, i) => <>{each([6, 16, 26], (d) => C(x + d, 217, 6, i === 1 ? W : Y))}{R(x, 219, 32, 21, W)}{P(`M${x} 229h32`)}</>)}</>],
+  clothing: [112, [8, 124, 96, 24, Y, K], (g) => <>{R(8, 34, 96, 206, W)}{P('M2 34h108l-7-12H9z', K)}{each([20, 66], (x) => <>{R(x, 50, 26, 30, B)}{P(`M${x + 13} 50v30M${x} 64h26`)}{R(x - 3, 80, 32, 5, W)}</>)}{P('M8 102h96')}{R(16, 156, 52, 66, g)}{P('M42 163v5M30 176l12-8 12 8')}{P('M33 172q9 7 18 0l11 7-5 10-5-2v22H32v-22l-5 2-5-10z', B)}<Door x={74} y={164} /></>],
+  online: [164, [10, 126, 90, 26, W, K], (g) => <>{P('M10 240V92l37-28v28l37-28v28l37-28v28l33-25v173z', Y)}{each([20, 57, 94], (x) => P(`M${x + 4} 98h18v12h-18z`, g))}{R(18, 164, 76, 76, W)}{each([174, 184, 194], (y) => P(`M18 ${y}h76`))}{R(18, 204, 76, 36, g)}{R(26, 214, 28, 26, B)}{P('M40 214v9')}{R(58, 220, 26, 20, L)}{P('M71 220v7')}{R(110, 206, 34, 34, B)}{P('M127 206v12')}{R(114, 180, 26, 26, W)}{P('M127 180v9')}</>],
+  streaming: [146, [16, 116, 114, 34, W, K], (g) => <>{R(16, 78, 114, 162, L)}{R(60, 22, 26, 94, K)}{P('M68 42l12 7-12 7z', Y)}{P('M68 66l12 7-12 7z', Y)}{P('M68 90l12 7-12 7z', Y)}{P('M6 110h134v44H6z', B)}{each([12, 30, 48, 66, 84, 102, 120, 134], (x) => <>{C(x, 113, 2.6, Y)}{C(x, 152, 2.6, Y)}</>)}{each([24, 98], (x) => <>{R(x, 170, 24, 42, g)}{P(`M${x + 5} 204l7-20 7 20`)}</>)}{R(56, 168, 34, 72, B)}{P('M73 168v72M66 200v8M80 200v8')}</>],
+  delivery: [132, [10, 112, 112, 26, K, W], (g) => <>{P('M10 240V84h112v156z', W)}{each([10, 38, 66, 94], (x) => R(x, 74, 28, 12, x % 56 === 10 ? Y : W))}{P('M22 240v-56q0-32 44-32t44 32v56z', g)}{C(44, 224, 14, W)}{C(90, 224, 14, W)}{P('M44 224l14-24h22l10 24M58 200l12 24h-26M80 200l-10 24M80 200l-2-9h8M52 200h12')}{R(32, 176, 24, 20, B)}</>],
+  fitness: [140, [10, 118, 120, 26, B, W], (g) => <>{P('M36 76v-14h68v14')}{R(26, 32, 13, 34, K)}{R(101, 32, 13, 34, K)}{R(39, 45, 62, 9, W)}{R(16, 40, 10, 18, K)}{R(114, 40, 10, 18, K)}{R(10, 76, 120, 164, W)}{each([18, 54, 90], (x) => R(x, 88, 32, 20, g))}{R(18, 154, 72, 62, g)}{C(48, 168, 6, W)}{P('M48 174l-3 17 9 10-3 13M45 191l-10 9-8-1M47 179l12 6 6-6M25 214h52l6-36h-8')}<Door x={98} f={Y} y={160} /></>],
+  telecom: [108, [8, 122, 92, 24, W, K], (g) => <>{P('M42 74l12-56 12 56M46 56h16M49 40h10M42 74l20-18M66 74L46 56')}{P('M40 24q-6-9 0-18M30 28q-10-13 0-26M68 24q6-9 0-18M78 28q10-13 0-26')}{R(8, 74, 92, 166, L)}{R(3, 70, 102, 8, K)}{each([18, 64], (x) => R(x, 88, 26, 22, g))}{R(16, 156, 48, 62, g)}{R(28, 164, 24, 44, K)}{R(32, 169, 16, 30, W)}<Door x={70} y={164} f={B} /></>],
+  devices: [136, [28, 112, 80, 24, W, K], (g) => <>{R(12, 104, 112, 136, g)}{R(2, 92, 132, 13, K)}{P('M40 142v98M96 142v98M12 142h112')}{P('M18 206h100M26 206v34M110 206v34')}{R(52, 182, 32, 22, B)}{P('M46 205h44')}{R(20, 186, 12, 19, W)}{R(103, 186, 12, 19, W)}</>],
+  travel: [126, [10, 118, 106, 26, B, W], (g) => <>{P('M10 240V88q53-34 106 0v152z', W)}{P('M34 58l20-5-15-21 8-2 25 17 20-5q9-1 9 4t-8 7L60 64l-24 2z', Y)}{R(18, 156, 58, 60, g)}{C(47, 184, 19, W)}{P('M28 184h38M47 165q-15 19 0 38M47 165q15 19 0 38M40 216l7-13 7 13')}<Door x={82} f={Y} /></>],
 };
-export const Goods = ({ type, size = 44 }) => <svg width={size} height={size} viewBox="0 0 48 48" className={`goods ${type}`} aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#5bb0cc" /><g transform="translate(6 6) scale(.75)">{GOODS[type]}</g></svg>;
-
-const PAINT = [['#fff3d6', '#f3af00'], ['#dff3fa', '#14536a'], ['#f7c948', '#207796'], ['#ffffff', '#e2714f'], ['#a9dcec', '#f3af00']];
-function Building({ type, i }) {
-  const [wall, trim] = PAINT[i % PAINT.length]; const h = [168, 196, 152, 184, 208][(i * 3) % 5]; const y = 220 - h; const id = `aw${i}`;
-  return <svg viewBox="0 0 120 220" aria-hidden="true"><defs><clipPath id={id}><path d="M4 140h112l4 20a10 10 0 0 1-20 0 10 10 0 0 1-20 0 10 10 0 0 1-20 0 10 10 0 0 1-20 0 10 10 0 0 1-20 0 10 10 0 0 1-20 0z" /></clipPath></defs>
-    <rect x="6" y={y + 6} width="108" height={h} fill={wall} /><rect x="92" y={y + 6} width="22" height={h} fill="#201600" opacity=".07" /><rect x="2" y={y} width="116" height="10" rx="3" fill={trim} />
-    {h > 180 && [24, 72].map((x) => <g key={x}><rect x={x} y={y + 20} width="24" height="22" rx="3" fill="#7cc3da" /><path d={`M${x + 12} ${y + 20}v22`} stroke="#fff" strokeWidth="2.5" /></g>)}
-    <g transform="translate(37 86)"><circle cx="23" cy="25" r="27" fill="#201600" opacity=".13" /><circle cx="23" cy="22" r="27" fill="#fff" /><circle cx="23" cy="22" r="23.5" fill="#5bb0cc" /><g transform="translate(5.5 4.5) scale(.73)">{GOODS[type]}</g></g>
-    <rect x="14" y="160" width="54" height="42" rx="3" fill="#ffe6a3" /><path d="M41 160v42" stroke={trim} strokeWidth="3" /><rect x="14" y="160" width="54" height="42" rx="3" fill="none" stroke={trim} strokeWidth="4" />
-    <rect x="77" y="160" width="28" height="60" rx="3" fill={trim} /><rect x="82" y="168" width="18" height="24" rx="2" fill="#ffe6a3" /><circle cx="99" cy="200" r="2.4" fill="#fff" />
-    <rect x="8" y="162" width="104" height="12" fill="#201600" opacity=".12" /><g clipPath={`url(#${id})`}><rect y="138" width="120" height="36" fill="#fff" />{[0, 40, 80].map((x) => <rect key={x} x={x} y="138" width="20" height="36" fill={trim} />)}</g></svg>;
+function Shop({ s, on }) {
+  const [w, [x, y, sw, sh, bg, ink], draw] = BUILD[s.type];
+  return <Ink viewBox={`0 0 ${w} 240`}>{draw(on ? '#ffd257' : '#a9d3e0')}{R(x, y, sw, sh, bg)}{s.name && <text x={x + sw / 2} y={y + sh / 2} dominantBaseline="central" textAnchor="middle" stroke="none" fill={ink} fontWeight="850" fontSize={Math.min(17, (sw - 10) / (s.name.length * 0.6))}>{s.name}</text>}</Ink>;
 }
 export function Street({ shops, pick, onPick, money }) {
-  return <div className="street" role="group" aria-label="Shops on your street">{shops.map((s, i) => <button key={s.name} aria-pressed={pick === s.name} onClick={() => onPick(s.name)}>
-    <Building type={s.type} i={i} /><b>{s.name}</b><small>{money(s.monthly)} a month</small></button>)}</div>;
+  return <div className="street" role="group" aria-label="Shops on your street">{shops.map((s) => { const w = BUILD[s.type][0]; return <button key={s.name} aria-pressed={pick === s.name} aria-label={`${s.name}, ${money(s.monthly)} a month`} style={{ flex: `${w} 0 0`, minWidth: w * 0.86, maxWidth: w * 1.3 }} onClick={() => onPick(s.name)}>
+    <Shop s={s} on={pick === s.name} /><small>{money(s.monthly)}<br />a month</small></button>; })}</div>;
 }
 
-const TABS = {
-  overview: <><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></>, learn: <path d="M12 6q-4-3-9-2v14q5-1 9 2 4-3 9-2V4q-5-1-9 2zm0 0v14" />,
-  play: <><rect x="2.5" y="7" width="19" height="11" rx="5.5" /><path d="M7.5 10.5v4M5.500 12.500h4M16 11.500h.01M18 13.500h.01" /></>, coach: <><path d="M4 4h16v12h-8l-5 4v-4H4z" /><path d="M8 9h8M8 12h5" /></>,
-  check: <path d="M5 13l5 5L20 7" />,
+const SPOTS = {
+  share: <>{R(8, 26, 50, 44, W)}{P('M4 26l6-18h48v18z', Y)}{P('M26 8l-3 18M42 8v18')}{R(15, 34, 18, 18, L)}{R(40, 38, 13, 32, B)}{R(68, 34, 20, 40, W)}{P('M68 34V16h15l9 18z', Y)}{R(73, 42, 10, 16, L)}</>,
+  business: <>{P('M28 6h40v66l-7-5-6 5-7-5-7 5-6-5-7 5z', W)}{P('M36 18h24M36 28h16M36 38h20')}{R(34, 47, 28, 10, Y)}</>,
+  price: <>{P('M12 40l30-30h32v32L44 72z', Y)}{C(63, 21, 5, W)}{P('M31 53l19-19M36 33h15v15', 'none', { strokeWidth: 5 })}</>,
+  market: <>{P('M20 60q8-4 8-24 0-22 20-22t20 22q0 20 8 24z', B)}{P('M42 14q0-8 6-8t6 8')}{P('M40 62q8 14 16 0z', Y)}{P('M12 30q-4 8 0 18M84 30q4 8 0 18')}</>,
+  read: <>{R(10, 44, 12, 28, B)}{R(28, 30, 12, 42, B)}{R(46, 52, 12, 20, B)}{C(58, 30, 21, L)}{P('M48 38V28M58 38V20M68 38v-6', 'none', { strokeWidth: 5 })}{P('M73 45l16 20', 'none', { strokeWidth: 7 })}</>,
+  spread: <>{P('M22 38q0-32 26-32t26 32')}{each([[32, 34], [48, 30], [64, 34]], ([x, y], i) => <ellipse cx={x} cy={y} rx="9" ry="12" fill={i === 1 ? Y : W} />)}{P('M12 38h72l-9 34H21z', B)}{P('M16 50h64M19 61h58', 'none', { stroke: W })}</>,
+  basics: <>{P('M10 42Q12 8 48 8t38 34q-9-8-18 0-10-8-20 0-10-8-20 0-9-8-18 0z', Y)}{P('M48 42v24q0 8-8 8-6 0-6-6M48 8V3')}{P('M48 8q-18 12-20 34M48 8q18 12 20 34')}</>,
 };
-export const Icon = ({ name, size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TABS[name]}</svg>;
+export const Spot = ({ id }) => <Ink viewBox="0 0 96 78" className="spot">{SPOTS[id]}</Ink>;
+export const Mark = () => <Ink viewBox="0 0 40 40" width="36" height="36">{R(5, 16, 30, 21, W)}{P('M3 16l4-12h26l4 12z', Y)}{P('M14 4l-2 12M26 4l2 12')}{R(22, 23, 8, 14, B)}{R(10, 23, 8, 8, K)}</Ink>;
+
+const TABS = {
+  overview: <path d="M4 10l1.500-6h13L20 10M5 10v10h14V10M3 10h18M14 20v-6h-4v6" />, learn: <path d="M12 6q-4-3-9-2v14q5-1 9 2 4-3 9-2V4q-5-1-9 2zm0 0v14" />,
+  check: <path d="M4 13q4 2 6 6Q13 9 21 5" />,
+  play: <><path d="M4 8h16l1.500 10-4-2h-11l-4 2z" /><path d="M8 10.500v4M6 12.500h4M16.500 12.500h.01" /></>, coach: <><circle cx="12" cy="12" r="9" /><path d="M9 9.500v1.500M15 9.500v1.500M8.500 14.500q3.500 3 7 0" /></>,
+};
+export const Icon = ({ name, size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TABS[name]}</svg>;

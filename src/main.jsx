@@ -4,7 +4,7 @@ import { profitShare, TYPES } from '../shared/business.js';
 import { createRoot } from 'react-dom/client';
 import { askCoach, builtInTip, connectBank, disconnect, getAnalysis, getStatus, PREVIEW, previewAI, saveProgress, signOut } from './api.js';
 import Account from './Account.jsx';
-import { Goods, Icon, Penny, Says, Street } from './Friendly.jsx';
+import { Icon, Mark, Penny, Says, Spot, Street } from './Friendly.jsx';
 import GrowthChart from './GrowthChart.jsx';
 import { Detective, ExchangeLab, PriceLab, Receipt, SliceLab, SpreadLab } from './Labs.jsx';
 import { buildLessons } from './lessons.js';
@@ -46,7 +46,7 @@ function App() {
 
   const tabs = [['overview', 'Home'], ['learn', 'Lessons'], ['play', 'Games'], ['coach', 'Ask Penny']];
   return <>
-    <header className="top"><button className="logo" onClick={() => go('overview')}><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#207796" /><path d="M7 25V17h5v8zM14 25V11h5v14zM21 25V6h5v19z" fill="#f3af00" /></svg>Moneyscape</button>
+    <header className="top"><button className="logo" onClick={() => go('overview')}><Mark />Moneyscape</button>
       <nav aria-label="Main">{tabs.map(([id, n]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={id} />{n}</button>)}</nav>{status.accounts && <button className="me" aria-current={tab === 'account' ? 'page' : undefined} onClick={() => toAccount()}>{status.user ? 'Account' : 'Sign in'}</button>}{PREVIEW && <claude-share className="share" />}</header>
     <main>
       {error && <p className="alert" role="alert">{error}</p>}
@@ -72,7 +72,7 @@ function Overview({ a, status, connect, leave, busy, go, open, setGame, toCoach,
       <p>{c ? <>Tap one to see how it makes money and why its shares go up or down.{!mine && ' These come from a sample shopper.'}</> : 'We found no big public companies in this data yet. The lessons and games still work with everyday examples.'}</p>
       <button className="btn" onClick={() => (next ? open(next.id) : go('play'))}>{next ? (n ? 'Continue learning' : 'Start my first lesson') : 'Play a game'}</button></div><Penny size={170} /></div>
       {c && <Street shops={a.companies} pick={c.name} onPick={choose} money={usd} />}</section>
-    {c && <section className="inside" ref={inside}><div><header><Goods type={c.type} size={64} /><div><h2>{c.name}</h2><p className="fine">{t.label}. Stock symbol {c.ticker} when last checked.</p></div></header>
+    {c && <section className="inside" ref={inside}><div><header><div><h2>{c.name}</h2><p className="fine">{t.label}. Stock symbol {c.ticker} when last checked.</p></div></header>
       <p>{t.how} {c.note}</p>
       <p className="you">From about {usd(c.monthly)} a month, a business like this keeps roughly <b>{(c.monthly * profitShare(c.type)) / 100 < 10 ? `$${((c.monthly * profitShare(c.type)) / 100).toFixed(2)}` : usd((c.monthly * profitShare(c.type)) / 100)}</b> as profit. Customers pay for things. Owners share the profit, and the risk.</p>
       <div className="row"><button className="btn" onClick={() => setGame('city', c.type)}>Trade this industry in a game</button><button className="btn ghost" onClick={() => toCoach(`I spend about ${usd(c.monthly)} a month at ${c.name}. How does a business like that make money, and what should someone understand about it before owning shares?`)}>Ask Penny about it</button></div>
@@ -100,7 +100,7 @@ function Learn({ a, lesson, setLesson, progress, finish, setGame }) {
   const l = all.find((x) => x.id === lesson); const n = all.filter((x) => progress.lessons[x.id]).length; const now = all.find((x) => !progress.lessons[x.id]);
   if (l) return <Lesson key={l.id} {...{ l, a, setGame }} back={() => setLesson(null)} done={() => finish(l.id)} next={all[all.indexOf(l) + 1]} open={(id) => { setLesson(id); scrollTo(0, 0); }} />;
   return <div className="learn"><Says mood={n === all.length ? 'happy' : 'hi'}><h1>{n === all.length ? 'You did it!' : n ? 'Nice work, keep going' : 'Your path to the stock market'}</h1><p>{n === all.length ? 'Every lesson is done. Replay any of them, or try a game.' : `Seven short lessons with something to try in each. ${n ? `${n} done, ${all.length - n} to go.` : 'Follow the path or jump to any stop.'}`}</p></Says>
-    <ol className="path">{all.map((x, i) => { const d = progress.lessons[x.id]; return <li key={x.id}><button className={d ? 'done' : x === now ? 'now' : ''} onClick={() => { setLesson(x.id); scrollTo(0, 0); }}><i>{d ? <Icon name="check" size={36} /> : i + 1}</i><span><b>{x.title}</b><small>{d ? 'Done' : x === now ? `Start here. ${x.time}` : x.time}</small></span></button></li>; })}</ol></div>;
+    <ol className="path">{all.map((x, i) => { const d = progress.lessons[x.id]; return <li key={x.id}><button className={d ? 'done' : x === now ? 'now' : ''} onClick={() => { setLesson(x.id); scrollTo(0, 0); }}><i>{d ? <Icon name="check" size={36} /> : i + 1}</i><Spot id={x.id} /><span><b>{x.title}</b><small>{d ? 'Done' : x === now ? `Start here. ${x.time}` : x.time}</small></span></button></li>; })}</ol></div>;
 }
 
 function ReceiptLab({ a }) {
