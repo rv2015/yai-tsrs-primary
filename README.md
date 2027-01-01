@@ -2,7 +2,7 @@
 
 Learn how businesses and the stock market work, starting from the companies behind your own spending.
 
-- **Companies:** finds the public companies in 90 days of bank data (through Plaid) and shows how each kind of business makes money.
+- **Companies:** finds the public companies in about three months of spending (a Plaid bank connection in the United States, a bank statement file in India and Singapore) and shows how each kind of business makes money.
 - **Run the Business (3D):** run a shop, make a profit, sell shares in an IPO, then live with shareholders' expectations.
 - **Stock City (3D):** own the industries you buy from, predict how news moves their shares, and see why.
 - **Lessons (normal mode):** seven lessons with hands-on labs: shares, profit, share prices, a live order book, reading companies, diversification, and a short check before investing.
@@ -58,6 +58,16 @@ Until then people can sign up without confirming their address, and a forgotten 
 - The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, only after they agree. It gets no names, email addresses, dates, accounts, other shops or single transactions.
 - Plaid access is read-only (the transactions product). The app cannot move money.
 - All sign-ins go through one storage object, which suits an early launch. Split it before expecting many sign-ins per second.
+
+## Countries
+
+`shared/region.js` holds each country's currency, wording and source of spending. `provider` is the switch: `plaid` connects a bank, `upload` reads a statement. Local companies are in `shared/business.js` and the sample shopper is in `shared/demo.js`.
+
+India and Singapore use a CSV statement because their bank data networks are not open to a new app: India's Account Aggregator network needs a registration with a financial regulator, and Singapore's SGFinDex works through participating institutions. The first country shown comes from the visitor's location as Cloudflare reports it, or the device's time zone when that country is not covered. That guess is not stored. A country picked at sign-up or from the menu always wins, and is saved in the account.
+
+To add a service such as Setu later, add its server calls next to `server/plaid.js` and change `provider`.
+
+The statement is read in the browser by `shared/statement.js` and is never uploaded. For signed-in people, the browser sends rounded totals and recognised company names, which are stored encrypted and deleted after 90 days without a visit. The reader finds columns by their headings. It was tested with made-up files laid out like common bank exports, not with real ones from every bank.
 
 ## Before real users
 

@@ -113,8 +113,47 @@ test('progress keeps the best of both and ignores nonsense', async () => {
   expect((await status(cookie)).progress).toEqual(p);
 });
 
+test('a saved statement belongs to one account and one country', async () => {
+  const [a, b] = [await join('st1@example.com'), await join('st2@example.com')]; const get = async (c, r) => (await call(`/api/analysis${r ? `?region=${r}` : ''}`, { cookie: c })).json();
+  const body = { region: 'in', count: 40, months: 3, income: 50000, cash: null, categories: { dining: 4000 }, companies: [{ name: 'Swiggy', monthly: 4000, visits: 6 }, { name: 'EvilCo', monthly: 1 }], subscriptions: [] };
+  expect((await call('/api/statement', { body: { region: 'us', count: 3 }, cookie: a })).status).toBe(400);
+  expect((await call('/api/statement', { body, cookie: a })).status).toBe(200);
+  expect(await get(a, 'in')).toMatchObject({ source: 'statement', region: 'in', income: 50000, companies: [{ name: 'Swiggy' }] });
+  expect(await get(a)).toMatchObject({ region: 'in' });
+  expect(await get(a, 'sg')).toMatchObject({ source: 'demo', region: 'sg' });
+  expect(await get(b, 'in')).toMatchObject({ source: 'demo', region: 'in' });
+  expect(await get(undefined, 'nowhere')).toMatchObject({ source: 'demo', region: 'us' });
+  await call('/api/coach', { body: { consent: true, region: 'in', messages: [{ role: 'user', content: 'Hi' }] }, cookie: a });
+  expect(sent).toMatch(/Indian rupees/); expect(sent).toMatch(/Swiggy/); expect(sent).not.toMatch(/EvilCo/);
+  const id = await runInDurableObject(env.ACCOUNTS.getByName('main'), (_, ctx) => ctx.storage.sql.exec("select id from user where email='st1@example.com'").one().id);
+  await runInDurableObject(env.PERSON.getByName(id), (_, ctx) => expect(new TextDecoder().decode(ctx.storage.kv.get('statement').data)).not.toMatch(/Swiggy/));
+  await call('/api/plaid/exchange', { body: { public_token: 'p' }, cookie: a });
+  expect(await get(a, 'us')).toMatchObject({ source: 'plaid', region: 'us' });
+  await call('/api/disconnect', { body: {}, cookie: a }); // the statement stays until asked
+  expect(await status(a)).toMatchObject({ linked: false, statement: 'in' });
+  expect(await runDurableObjectAlarm(env.PERSON.getByName(id))).toBe(true);
+  expect(await status(a)).toMatchObject({ statement: null });
+  await call('/api/statement', { body, cookie: a });
+  expect((await call('/api/statement/delete', { body: {}, cookie: a })).status).toBe(200);
+  expect(await get(a, 'in')).toMatchObject({ source: 'demo' });
+});
+
+test('finds the country a visitor is in', async () => {
+  const at = async (country) => (await (await exports.default.fetch(new Request(`${O}/api/status`, { cf: { country } }))).json()).country;
+  expect([await at('IN'), await at('SG'), await at('US'), await at('GB'), await at('T1'), await at(undefined)]).toEqual(['in', 'sg', 'us', null, null, null]);
+});
+
+test('remembers the chosen country on every device', async () => {
+  const cookie = await join('place@example.com');
+  expect((await status(cookie)).region).toBeNull();
+  for (const region of ['mars', '__proto__', null]) expect((await call('/api/region', { body: { region }, cookie })).status).toBe(400);
+  expect((await call('/api/region', { body: { region: 'sg' }, cookie })).status).toBe(200);
+  expect((await status(cookie)).region).toBe('sg');
+  expect(await (await call('/api/analysis', { cookie })).json()).toMatchObject({ region: 'sg' });
+});
+
 test('refuses strangers, other sites and bad input', async () => {
-  for (const p of ['/api/coach', '/api/plaid/link-token', '/api/plaid/exchange', '/api/disconnect', '/api/progress']) expect((await call(p, { body: {} })).status).toBe(401);
+  for (const p of ['/api/coach', '/api/plaid/link-token', '/api/plaid/exchange', '/api/disconnect', '/api/progress', '/api/region', '/api/statement', '/api/statement/delete']) expect((await call(p, { body: {} })).status).toBe(401);
   const cookie = await join('safe@example.com');
   expect((await call('/api/disconnect', { body: {}, cookie, origin: 'https://evil.test' })).status).toBe(403);
   expect((await call('/api/disconnect', { body: {}, cookie, origin: null })).status).toBe(403);

@@ -8,7 +8,7 @@ export const TYPES = {
     ['Iced drinks become the hit of the summer', 0.1, 'More visits with almost the same rent and staff means most of the extra sales turn into profit.'],
     ['Coffee chains report record sales, but investors hoped for more', -0.07, 'Good news can still push shares down. The price already included even higher hopes.']]),
   restaurant: T('Restaurant chains', 'restaurant chain', 'Turns ingredients and labour into meals. Full tables spread the rent over more customers.', [['Ingredients', 31], ['Staff', 29], ['Rent and kitchens', 16], ['Everything else and tax', 14], ['Profit', 10]], [
-    ['Beef and avocado costs climb sharply', -0.1, 'Ingredients are one of the biggest costs, so a jump there eats straight into profit.'],
+    ['Cheese and cooking oil costs climb sharply', -0.1, 'Ingredients are one of the biggest costs, so a jump there eats straight into profit.'],
     ['App orders make kitchens faster and busier', 0.11, 'Serving more meals with the same kitchen raises profit on every one.'],
     ['Diners start eating at home to save money', -0.09, 'Rent and staff still have to be paid when tables are empty, so profit falls faster than sales.']]),
   grocery: T('Grocery chains', 'grocery chain', 'Earns only a few cents on each dollar, but sells an enormous amount every day.', [['Buying the food', 75], ['Staff', 12], ['Shops and transport', 7], ['Everything else and tax', 4], ['Profit', 2]], [
@@ -55,7 +55,7 @@ export const COMPANIES = [
   C(/starbucks/i, 'Starbucks', 'SBUX', 'cafe', 'Runs many of its own cafés and licenses others.'),
   C(/mcdonald/i, "McDonald's", 'MCD', 'restaurant', 'Most restaurants are run by franchise owners, who pay it fees and rent.'),
   C(/chipotle/i, 'Chipotle', 'CMG', 'restaurant', 'Runs its own restaurants with a short menu, which keeps kitchens simple.'),
-  C(/domino'?s/i, "Domino's Pizza", 'DPZ', 'restaurant', 'Earns much of its money by supplying and charging fees to franchise owners.'),
+  C(/domino['’]?s/i, "Domino's Pizza", 'DPZ', 'restaurant', 'Earns much of its money by supplying and charging fees to franchise owners.'),
   C(/walmart/i, 'Walmart', 'WMT', 'grocery', 'Uses its huge size to buy at low prices.'),
   C(/kroger/i, 'Kroger', 'KR', 'grocery', 'A supermarket group with many store names and its own brands.'),
   C(/costco/i, 'Costco', 'COST', 'grocery', 'Keeps prices low and earns a large part of its profit from membership fees.'),
@@ -82,11 +82,54 @@ export const COMPANIES = [
   C(/delta air/i, 'Delta Air Lines', 'DAL', 'travel', 'Earns extra from premium seats and card partners.'),
 ];
 
-export function findCompanies(rows, months) {
+// Companies people meet in other countries. These are checked first, because a shop can belong to a local company there.
+const LOCAL = {
+  in: [
+    C(/domino['’]?s|dunkin/i, 'Jubilant FoodWorks (Domino’s India)', 'NSE: JUBLFOOD', 'restaurant', 'Runs Domino’s in India and pays the American brand for the right to use its name.'),
+    C(/starbucks/i, 'Starbucks', 'SBUX', 'cafe', 'In India, its cafés are run together with Tata Consumer Products.'),
+    C(/\bkfc\b|pizza ?hut/i, 'Yum! Brands (KFC, Pizza Hut)', 'YUM', 'restaurant', 'Owns the brands. Other companies run the restaurants in India and pay it fees.'),
+    C(/zomato|blinkit|eternal l/i, 'Eternal (Zomato, Blinkit)', 'NSE: ETERNAL', 'delivery', 'Delivers restaurant meals through Zomato and groceries through Blinkit.'),
+    C(/swiggy|instamart/i, 'Swiggy', 'NSE: SWIGGY', 'delivery', 'Delivers meals, and groceries through Instamart.'),
+    C(/(?:^|[^a-z])d-?mart\b|avenue ?supermart/i, 'Avenue Supermarts (DMart)', 'NSE: DMART', 'grocery', 'Keeps prices low with simple shops, many of which it owns instead of renting.'),
+    C(/jio ?hotstar|hotstar/i, 'Reliance Industries (JioHotstar)', 'NSE: RELIANCE', 'streaming', 'A very large group. Streaming is only a small part, next to energy, shops and phones.'),
+    C(/reliance ?(?:smart|fresh|retail|digital|trends)|jio ?mart|\bajio\b/i, 'Reliance Industries (Reliance Retail)', 'NSE: RELIANCE', 'grocery', 'A very large group that also earns from energy and phone networks.'),
+    C(/(?:^|[^a-z])jio(?![a-z])|reliance ?jio/i, 'Jio Platforms', 'NSE: JPL', 'telecom', 'Runs the Jio phone network. Reliance Industries owns most of it.'),
+    C(/airtel/i, 'Bharti Airtel', 'NSE: BHARTIARTL', 'telecom', 'Runs phone networks in India and in many African countries.'),
+    C(/vodafone|\bvi (?:prepaid|postpaid|recharge)/i, 'Vodafone Idea (Vi)', 'NSE: IDEA', 'telecom', 'Two networks that joined together and carry a lot of debt.'),
+    C(/flipkart|myntra/i, 'Walmart (Flipkart, Myntra)', 'WMT', 'online', 'The American company Walmart owns most of Flipkart, which owns Myntra.'),
+    C(/meesho/i, 'Meesho', 'NSE: MEESHO', 'online', 'Connects small sellers with shoppers who want low prices.'),
+    C(/nykaa|fsn e-?com/i, 'Nykaa', 'NSE: NYKAA', 'online', 'Sells beauty and fashion online and in its own shops.'),
+    C(/zudio|westside|\btrent l/i, 'Trent (Zudio, Westside)', 'NSE: TRENT', 'clothing', 'Part of the Tata group. Sells mostly its own brands.'),
+    C(/\bbata\b/i, 'Bata India', 'NSE: BATAINDIA', 'clothing', 'Sells shoes through a large network of shops.'),
+    C(/irctc/i, 'IRCTC', 'NSE: IRCTC', 'travel', 'Sells train tickets online for Indian Railways and earns a fee on bookings.'),
+    C(/indigo|interglobe/i, 'IndiGo', 'NSE: INDIGO', 'travel', 'Keeps costs down by flying mostly similar planes.'),
+    C(/make ?my ?trip|goibibo|redbus/i, 'MakeMyTrip', 'MMYT', 'travel', 'Takes a fee on flights, hotels and bus tickets.'),
+  ],
+  sg: [
+    C(/sheng ?siong/i, 'Sheng Siong', 'SGX: OV8', 'grocery', 'Runs supermarkets mostly in housing estates, and also sells its own brands.'),
+    C(/guardian|7-?eleven|7-11/i, 'DFI Retail (Guardian, 7-Eleven)', 'SGX: D01', 'grocery', 'Runs health, beauty and convenience shops across Asia.'),
+    C(/old chang kee/i, 'Old Chang Kee', 'SGX: 5ML', 'restaurant', 'Makes its snacks in central kitchens and sells them from small shops.'),
+    C(/kimly|tonkichi/i, 'Kimly', 'SGX: 1D0', 'restaurant', 'Runs coffee shops and food stalls, and earns rent from other stall owners.'),
+    C(/\bgrab/i, 'Grab', 'GRAB', 'delivery', 'Uses one app for rides, food and payments across Southeast Asia.'),
+    C(/food ?panda/i, 'Delivery Hero (foodpanda)', 'DHER', 'delivery', 'A German company that runs food delivery apps in many countries.'),
+    C(/shopee|\bsea l(?:td|imited)/i, 'Sea (Shopee)', 'SE', 'online', 'A Singapore company, listed in New York, that also makes games and offers loans.'),
+    C(/lazada/i, 'Alibaba (Lazada)', 'BABA', 'online', 'The Chinese company Alibaba owns Lazada as one part of a large group.'),
+    C(/uniqlo/i, 'Fast Retailing (Uniqlo)', 'Tokyo: 9983', 'clothing', 'Designs simple clothes and sells them through its own shops.'),
+    C(/singtel/i, 'Singtel', 'SGX: Z74', 'telecom', 'Also owns parts of phone networks in several other countries, including India.'),
+    C(/starhub/i, 'StarHub', 'SGX: CC3', 'telecom', 'Sells phone, internet and television plans.'),
+    C(/comfort ?delgro|\bcdg\b|sbs transit/i, 'ComfortDelGro', 'SGX: C52', 'travel', 'Runs taxis, buses and trains in several countries.'),
+    C(/singapore air|\bsia\b|krisflyer|\bscoot\b/i, 'Singapore Airlines', 'SGX: C6L', 'travel', 'Owns both Singapore Airlines and the cheaper airline Scoot.'),
+  ],
+};
+const ALL = Object.fromEntries(Object.entries(LOCAL).map(([id, list]) => [id, [...list, ...COMPANIES.filter((c) => !list.some((x) => x.name === c.name))]]));
+export const companiesFor = (region) => ALL[region] || COMPANIES;
+export const matchCompany = (text, region) => companiesFor(region).find((c) => c.re.test(text));
+
+export function findCompanies(rows, months, region) {
   const by = new Map();
   for (const t of rows) {
     if (t.amount <= 0 || ['ignore', 'saving', 'income', 'fees', 'debt'].includes(t.cat)) continue;
-    const c = COMPANIES.find((x) => x.re.test(`${t.merchant_name || ''} ${t.name || ''}`));
+    const c = companiesFor(region).find((x) => x.name === t.merchant_name) || matchCompany(`${t.merchant_name || ''} ${t.name || ''}`, region);
     if (!c) continue;
     const e = by.get(c.name) || { name: c.name, ticker: c.ticker, type: c.type, note: c.note, total: 0, count: 0 };
     e.total += t.amount; e.count += 1;

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { profitShare, TYPES } from '../shared/business.js';
 import { matchOrder, spread } from '../shared/market.js';
+import { large, local, money, play as usd } from '../shared/region.js';
 
-const usd = (n, d = 0) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 const Slide = ({ label, value, set, min, max, step = 1, show }) => <label className="range"><span>{label}<b>{show(value)}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /></label>;
 
 export function Receipt({ type, amount }) {
   const t = TYPES[type];
-  return <div className="receipt"><h3>Where {usd(amount)} goes</h3><ul>{t.split.map(([n, p]) => <li key={n} className={n === 'Profit' ? 'sum' : ''} style={{ '--p': `${p}%` }}><span>{n}</span><b>{usd((amount * p) / 100, 2)}</b></li>)}</ul>
+  return <div className="receipt"><h3>Where {money(amount)} goes</h3><ul>{t.split.map(([n, p]) => <li key={n} className={n === 'Profit' ? 'sum' : ''} style={{ '--p': `${p}%` }}><span>{n}</span><b>{money((amount * p) / 100, 2)}</b></li>)}</ul>
     <p className="fine">Typical for {t.label.toLowerCase()}, rounded for learning. Every real company is different.</p></div>;
 }
 
@@ -16,23 +16,23 @@ export function SliceLab({ company }) {
   const mine = (profit * n) / 1000;
   return <section className="lab"><h2>Own a slice</h2><p>This made-up {company ? TYPES[company.type].noun : 'coffee chain'} is cut into 1,000 shares.</p>
     <div className="slices" role="img" aria-label={`You own ${n / 10}% of the company`}>{Array.from({ length: 100 }, (_, i) => <i key={i} className={i < n / 10 ? 'on' : ''} />)}</div>
-    <Slide label="Shares you own" value={n} set={setN} min={10} max={1000} step={10} show={(v) => `${v}, or ${v / 10}%`} /><Slide label="Company profit this year" value={profit} set={setProfit} min={-100000} max={500000} step={10000} show={(v) => (v < 0 ? `-${usd(-v)}` : usd(v))} />
+    <Slide label="Shares you own" value={n} set={setN} min={10} max={1000} step={10} show={(v) => `${v}, or ${v / 10}%`} /><Slide label="Company profit this year" value={profit} set={setProfit} min={-100000} max={500000} step={10000} show={(v) => usd(v)} />
     <p className="answer">{mine >= 0 ? <>Your slice of the profit is <b>{usd(mine)}</b>. The company may pay some out, called a dividend, or keep it to grow.</> : <>The company lost money. You owe nothing, but your shares will probably be worth less.</>}</p></section>;
 }
 
 export function PriceLab() {
   const [eps, setEps] = useState(4); const [mood, setMood] = useState(15); const price = eps * mood;
   const feel = mood < 10 ? 'Gloomy' : mood < 18 ? 'Normal' : mood < 28 ? 'Hopeful' : 'Wildly excited';
-  return <section className="lab"><h2>Share price lab</h2><p>A share price is roughly two things multiplied: the profit behind each share, and how much buyers will pay for each $1 of that profit.</p>
+  return <section className="lab"><h2>Share price lab</h2><p>A share price is roughly two things multiplied: the profit behind each share, and how much buyers will pay for each {money(1)} of that profit.</p>
     <p className="price"><b>{usd(price, 2)}</b> per share</p>
-    <Slide label="Yearly profit per share" value={eps} set={setEps} min={1} max={10} step={0.5} show={(v) => usd(v, 2)} /><Slide label="Buyers pay, per $1 of profit" value={mood} set={setMood} min={5} max={40} show={(v) => `${usd(v)}. ${feel}`} />
+    <Slide label="Yearly profit per share" value={eps} set={setEps} min={1} max={10} step={0.5} show={(v) => usd(v, 2)} /><Slide label={`Buyers pay, per ${money(1)} of profit`} value={mood} set={setMood} min={5} max={40} show={(v) => `${money(v)}. ${feel}`} />
     <div className="row">{[['Profit up, price down', 5, 10], ['Same profit, more hope', 4, 25], ['Hope and profit both fall', 3, 8], ['Reset', 4, 15]].map(([l, e, m]) => <button key={l} className="btn ghost small" onClick={() => { setEps(e); setMood(m); }}>{l}</button>)}</div>
-    <p className="answer">{eps > 4 && price < 60 ? 'Profit grew, yet the price fell from $60. Buyers expect less from the future.' : eps <= 4 && price > 60 ? 'Profit did not grow, yet the price rose from $60. That extra is hope, and hope can vanish quickly.' : 'That second number is called the price to earnings ratio, or P/E. A high one means high hopes.'}</p></section>;
+    <p className="answer">{eps > 4 && price < 60 ? `Profit grew, yet the price fell from ${usd(60)}. Buyers expect less from the future.` : eps <= 4 && price > 60 ? `Profit did not grow, yet the price rose from ${usd(60)}. That extra is hope, and hope can vanish quickly.` : 'That second number is called the price to earnings ratio, or P/E. A high one means high hopes.'}</p></section>;
 }
 
 const fresh = () => ({ last: 20, bids: [{ price: 19.9, size: 30 }, { price: 19.8, size: 40 }, { price: 19.7, size: 60 }, { price: 19.6, size: 80 }], asks: [{ price: 20.1, size: 30 }, { price: 20.2, size: 40 }, { price: 20.3, size: 60 }, { price: 20.4, size: 80 }] });
 export function ExchangeLab() {
-  const [book, setBook] = useState(fresh); const [log, setLog] = useState('The best buyer offers $19.90 and the best seller wants $20.10. Nobody agrees yet, so nothing trades.'); const [path, setPath] = useState([20]); const [n, setN] = useState(0);
+  const [book, setBook] = useState(fresh); const [log, setLog] = useState(() => `The best buyer offers ${usd(19.9, 2)} and the best seller wants ${usd(20.1, 2)}. Nobody agrees yet, so nothing trades.`); const [path, setPath] = useState([20]); const [n, setN] = useState(0);
   const px = (v) => usd(v, 2);
   const apply = (b, text) => { setBook(b); setLog(text); setPath((p) => [...p, b.last].slice(-24)); setN(n + 1); };
   const refill = (b) => { // other traders come back around the last price
@@ -62,18 +62,18 @@ const PAIRS = [
 ];
 export function Detective() {
   const [i, setI] = useState(0); const [pick, setPick] = useState(null); const p = PAIRS[i];
-  const card = (side, k) => { const [n, d] = side; return <button key={n} className={pick === k ? (k === p.right ? 'yes' : 'no') : ''} onClick={() => setPick(k)}><b>{n}</b><dl>{Object.entries(d).map(([x, y]) => <div key={x}><dt>{x}</dt><dd>{typeof y === 'number' ? `${y < 0 ? '-' : ''}$${Math.abs(y).toLocaleString('en-US')}M` : y}</dd></div>)}</dl></button>; };
-  return <section className="lab"><h2>Company detective, case {i + 1} of 3</h2><p>{p.ask} Both are invented. Tap one.</p><div className="cases">{card(p.a, 0)}{card(p.b, 1)}</div>
-    <p className="answer" role="status">{pick == null ? 'Compare profit with sales, not just the biggest number.' : pick === p.right ? `Case solved. ${p.why}` : 'Look again. What is left after the bills are paid?'}</p>{pick === p.right && <button className="btn small" onClick={() => { setI((i + 1) % 3); setPick(null); }}>{i < 2 ? 'Next case' : 'Start over'}</button>}</section>;
+  const card = (side, k) => { const [n, d] = side; return <button key={n} className={pick === k ? (k === p.right ? 'yes' : 'no') : ''} onClick={() => setPick(k)}><b>{n}</b><dl>{Object.entries(d).map(([x, y]) => <div key={x}><dt>{x}</dt><dd>{typeof y === 'number' ? large(y) : y[0] === '$' ? usd(+y.slice(1)) : y}</dd></div>)}</dl></button>; };
+  return <section className="lab"><h2>Company detective, case {i + 1} of 3</h2><p>{local(p.ask)} Both are invented. Tap one.</p><div className="cases">{card(p.a, 0)}{card(p.b, 1)}</div>
+    <p className="answer" role="status">{pick == null ? 'Compare profit with sales, not just the biggest number.' : pick === p.right ? `Case solved. ${local(p.why)}` : 'Look again. What is left after the bills are paid?'}</p>{pick === p.right && <button className="btn small" onClick={() => { setI((i + 1) % 3); setPick(null); }}>{i < 2 ? 'Next case' : 'Start over'}</button>}</section>;
 }
 
 export function SpreadLab() {
   const [n, setN] = useState(1); const [seed, setSeed] = useState(3);
   const all = useMemo(() => spread(n, seed), [n, seed]); const hi = 6000; const bins = 24; const count = Array(bins).fill(0); for (const v of all) count[Math.min(bins - 1, Math.floor((v / hi) * bins))]++;
   const top = Math.max(...count); const lost = Math.round((all.filter((v) => v < 1000).length / all.length) * 100); const awful = Math.round((all.filter((v) => v < 500).length / all.length) * 100);
-  return <section className="lab"><h2>One company or many?</h2><p>Put $1,000 into similar companies for ten years. Here are 1,000 simulated futures.</p>
+  return <section className="lab"><h2>One company or many?</h2><p>Put {usd(1000)} into similar companies for ten years. Here are 1,000 simulated futures.</p>
     <div className="row">{[1, 5, 20, 100].map((k) => <button key={k} aria-pressed={n === k} className={`btn small ${n === k ? '' : 'ghost'}`} onClick={() => setN(k)}>{k === 1 ? '1 company' : `${k} companies`}</button>)}<button className="link" onClick={() => setSeed(seed + 1)}>Try new futures</button></div>
-    <div className="hist" role="img" aria-label={`${lost}% of futures ended below $1,000`}>{count.map((c, i) => <i key={i} title={`${usd((i * hi) / bins)}${i === bins - 1 ? ' or more' : ` to ${usd(((i + 1) * hi) / bins)}`}: ${c} of 1,000 futures`} style={{ height: `${(c / top) * 100}%`, background: ((i + 1) * hi) / bins <= 1000 ? 'var(--c2)' : 'var(--c1)' }} />)}</div>
-    <div className="axis"><span>$0</span><span>$3,000</span><span>$6,000+</span></div><div className="legend"><span><i style={{ background: 'var(--c2)' }} />Ended with less than you put in</span><span><i style={{ background: 'var(--c1)' }} />Ended with more</span></div>
+    <div className="hist" role="img" aria-label={`${lost}% of futures ended below ${usd(1000)}`}>{count.map((c, i) => <i key={i} title={`${usd((i * hi) / bins)}${i === bins - 1 ? ' or more' : ` to ${usd(((i + 1) * hi) / bins)}`}: ${c} of 1,000 futures`} style={{ height: `${(c / top) * 100}%`, background: ((i + 1) * hi) / bins <= 1000 ? 'var(--c2)' : 'var(--c1)' }} />)}</div>
+    <div className="axis"><span>{usd(0)}</span><span>{usd(3000)}</span><span>{usd(6000)}+</span></div><div className="legend"><span><i style={{ background: 'var(--c2)' }} />Ended with less than you put in</span><span><i style={{ background: 'var(--c1)' }} />Ended with more</span></div>
     <p className="answer"><b>{lost}%</b> of futures lost money and <b>{awful}%</b> lost more than half. {n === 1 ? 'One company can make you rich or nearly wipe you out.' : 'More companies means fewer disasters and fewer miracles. The risk of the whole market falling stays.'}</p><p className="fine">Simulated with made-up averages. Real results will differ.</p></section>;
 }

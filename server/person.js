@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { aiSummary, analyze } from '../shared/analysis.js';
 import { demoData } from '../shared/demo.js';
 import { mergeProgress } from '../shared/progress.js';
+import { regionOf } from '../shared/region.js';
+import { pack, unpack } from '../shared/statement.js';
 import { askCoach } from './coach.js';
 import { coachReady, plaidReady } from './config.js';
 import { createLinkToken, exchange, fetchBankData, removeItem } from './plaid.js';
@@ -18,9 +20,21 @@ export class Person extends DurableObject {
   async read(key) { const box = this.kv.get(key); return box ? open(this.env.AUTH_SECRET, this.me, box) : null; }
   async write(key, value) { this.kv.put(key, await seal(this.env.AUTH_SECRET, this.me, value)); }
 
-  summary() { return { linked: Boolean(this.kv.get('token')), progress: mergeProgress(this.kv.get('progress')) }; }
+  summary() { return { linked: Boolean(this.kv.get('token')), statement: this.kv.get('statementRegion') || null, region: this.kv.get('region') || null, progress: mergeProgress(this.kv.get('progress')) }; }
 
-  async analysis() {
+  // Each country has its own source: a connected bank, a saved statement, or the sample shopper.
+  async analysis(region) {
+    const saved = this.kv.get('statementRegion'); const place = regionOf(region || this.kv.get('region') || (!this.kv.get('token') && saved) || 'us');
+    if (place.provider === 'upload') {
+      const mine = saved === place.id && unpack(await this.read('statement').catch(() => null));
+      if (!mine) return analyze(demoData(Date.now(), place.id));
+      await this.ctx.storage.setAlarm(Date.now() + UNUSED);
+      return mine;
+    }
+    return this.bankAnalysis();
+  }
+
+  async bankAnalysis() {
     if (!this.kv.get('token')) return analyze(demoData());
     await this.ctx.storage.setAlarm(Date.now() + UNUSED);
     const saved = await this.read('analysis').catch(() => null);
@@ -60,6 +74,19 @@ export class Person extends DurableObject {
           if (old) await removeItem(this.env, old).catch((e) => console.error(JSON.stringify({ removeOldBank: e.code || e.message })));
           return [200, { ok: true }];
         }
+        case '/api/region':
+          if (regionOf(body.region).id !== body.region) return [400, { error: 'Please choose a country from the list.' }];
+          this.kv.put('region', body.region);
+          return [200, { region: body.region }];
+        case '/api/statement': {
+          const a = unpack(body);
+          if (!a) return [400, { error: 'We could not read those results. Please choose the file again.' }];
+          await this.write('statement', pack(a));
+          this.kv.put('statementRegion', a.region);
+          await this.ctx.storage.setAlarm(Date.now() + UNUSED);
+          return [200, a];
+        }
+        case '/api/statement/delete': await this.forgetStatement(); return [200, { ok: true }];
         case '/api/disconnect': await this.forgetBank(); return [200, { ok: true }];
         case '/api/coach': return await this.coach(body);
         default: return [404, { error: 'Not found' }];
@@ -70,7 +97,7 @@ export class Person extends DurableObject {
     }
   }
 
-  async coach({ consent, messages }) {
+  async coach({ consent, messages, region }) {
     if (!coachReady(this.env)) return [503, { error: 'The AI coach is not set up on this server yet.' }];
     if (consent !== true) return [403, { error: 'Please agree to share totals with the AI first.' }];
     const ok = Array.isArray(messages) && messages.length && messages.length <= 12 && messages.at(-1)?.role === 'user' &&
@@ -81,13 +108,18 @@ export class Person extends DurableObject {
     if (asked.length >= 60) return [429, { error: 'That is all the coach can answer today. Come back tomorrow.' }];
     if (asked.filter((t) => now - t < 60000).length >= 10) return [429, { error: 'Take a short break and ask again in a minute.' }];
     this.kv.put('asked', [...asked, now]);
-    return [200, { answer: await askCoach(this.env, aiSummary(await this.analysis()), messages.map(({ role, content }) => ({ role, content }))) }];
+    return [200, { answer: await askCoach(this.env, aiSummary(await this.analysis(region)), messages.map(({ role, content }) => ({ role, content }))) }];
   }
 
   async forgetBank() {
     if (this.kv.get('token')) await removeItem(this.env, await this.read('token'));
     this.kv.delete('token'); this.kv.delete('analysis');
-    await this.ctx.storage.deleteAlarm();
+    if (!this.kv.get('statement')) await this.ctx.storage.deleteAlarm();
+  }
+
+  async forgetStatement() {
+    this.kv.delete('statement'); this.kv.delete('statementRegion');
+    if (!this.kv.get('token')) await this.ctx.storage.deleteAlarm();
   }
 
   // Runs before an account is deleted. False means Plaid could not end the bank link, so nothing was removed.
@@ -97,8 +129,9 @@ export class Person extends DurableObject {
     return true;
   }
 
-  // A bank nobody has looked at for 90 days is disconnected.
+  // A bank or statement nobody has looked at for 90 days is removed.
   async alarm(info) {
+    await this.forgetStatement();
     try { await this.forgetBank(); } catch (e) {
       if ((info?.retryCount || 0) < 5) throw e;
       this.kv.delete('token'); this.kv.delete('analysis');

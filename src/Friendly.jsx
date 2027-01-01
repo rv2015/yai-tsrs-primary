@@ -40,7 +40,9 @@ const BUILD = {
 };
 function Shop({ s, on }) {
   const [w, [x, y, sw, sh, bg, ink], draw] = BUILD[s.type];
-  return <Ink viewBox={`0 0 ${w} 240`}>{draw(on ? '#ffd257' : '#a9d3e0')}{R(x, y, sw, sh, bg)}{s.name && <text x={x + sw / 2} y={y + sh / 2} dominantBaseline="central" textAnchor="middle" stroke="none" fill={ink} fontWeight="850" fontSize={Math.min(17, (sw - 10) / (s.name.length * 0.6))}>{s.name}</text>}</Ink>;
+  // The sign shows the shop people know: "Trent (Zudio, Westside)" becomes "Zudio".
+  const sign = s.name && (s.name.match(/\(([^,)]+)/)?.[1] || s.name);
+  return <Ink viewBox={`0 0 ${w} 240`}>{draw(on ? '#ffd257' : '#a9d3e0')}{R(x, y, sw, sh, bg)}{sign && <text x={x + sw / 2} y={y + sh / 2} dominantBaseline="central" textAnchor="middle" stroke="none" fill={ink} fontWeight="850" fontSize={Math.min(17, (sw - 10) / (sign.length * 0.6))}>{sign}</text>}</Ink>;
 }
 export function Street({ shops, pick, onPick, money }) {
   return <div className="street" role="group" aria-label="Shops on your street">{shops.map((s) => { const w = BUILD[s.type][0]; return <button key={s.name} aria-pressed={pick === s.name} aria-label={`${s.name}, ${money(s.monthly)} a month`} style={{ flex: `${w} 0 0`, minWidth: w * 0.86, maxWidth: w * 1.3 }} onClick={() => onPick(s.name)}>

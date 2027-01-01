@@ -1,12 +1,12 @@
 import { findCompanies, TYPES } from './business.js';
+import { moneyIn, regionOf } from './region.js';
 
 const DAY = 86400000;
 const MONTH = 30;
 const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
 const r0 = (n) => Math.round(n);
-const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-const LABELS = {
+export const LABELS = {
   housing: 'Rent and bills', groceries: 'Groceries', transport: 'Transport', health: 'Health', debt: 'Loan payments',
   dining: 'Eating out', shopping: 'Shopping', fun: 'Entertainment', travel: 'Travel', personal: 'Personal care',
   fees: 'Fees and interest', other: 'Everything else',
@@ -57,15 +57,18 @@ export function findSubscriptions(rows) {
   return out.sort((a, b) => b.monthly - a.monthly);
 }
 
-export function analyze({ accounts = [], transactions = [], source }, now = Date.now()) {
+// `totals` replaces the transactions when only monthly totals were kept, as with an uploaded statement.
+// `unknown` lists what the source cannot tell us, so the app does not show a made-up zero.
+export function analyze({ accounts = [], transactions = [], source, region, totals, unknown = [] }, now = Date.now()) {
+  const place = regionOf(region); const fmt = (n) => moneyIn(place, n);
   const rows = transactions
     .filter((t) => !t.pending)
     .map((t) => ({ ...t, time: Date.parse(t.date), cat: classify(t) }))
     .filter((t) => now - t.time <= 91 * DAY);
   const oldest = rows.length ? Math.min(...rows.map((t) => t.time)) : now;
-  const months = Math.max(1, Math.min(3, (Math.floor((now - oldest) / DAY) + 1) / MONTH));
+  const months = totals?.months || Math.max(1, Math.min(3, (Math.floor((now - oldest) / DAY) + 1) / MONTH));
 
-  const monthlyOf = (c) => sum(rows.filter((t) => t.cat === c), (t) => t.amount) / months;
+  const monthlyOf = (c) => (totals ? { ...totals.categories, income: -totals.income, saving: totals.saving }[c] || 0 : sum(rows.filter((t) => t.cat === c), (t) => t.amount) / months);
   const income = Math.max(0, -monthlyOf('income'));
   const saving = Math.max(0, monthlyOf('saving'));
   const categories = Object.keys(LABELS)
@@ -78,43 +81,45 @@ export function analyze({ accounts = [], transactions = [], source }, now = Date
   const spending = needs + wants;
 
   const bal = (type) => sum(accounts.filter((a) => a.type === type), (a) => a.balances?.current || 0);
-  const cash = bal('depository');
+  const cash = totals ? totals.cash : bal('depository');
   const cardDebt = Math.max(0, bal('credit'));
   const invested = bal('investment');
   const left = r0(income - spending);
   const runway = needs > 0 ? cash / needs : 0;
-  const subscriptions = findSubscriptions(rows);
+  const subscriptions = totals?.subscriptions || findSubscriptions(rows);
   const subsTotal = sum(subscriptions, (s) => s.monthly);
 
   const insights = [];
   if (cardDebt > 0 && of('fees') > 0)
-    insights.push({ id: 'debt', title: 'Your cards are charging you', value: of('fees'), text: `You carry $${fmt(cardDebt)} on cards and pay about $${fmt(of('fees'))} a month in fees and interest. Paying that down is a certain saving, which no investment can promise.`, lesson: 'debt' });
-  if (runway < 3)
+    insights.push({ id: 'debt', title: 'Your cards are charging you', value: of('fees'), text: `You carry ${fmt(cardDebt)} on cards and pay about ${fmt(of('fees'))} a month in fees and interest. Paying that down is a certain saving, which no investment can promise.`, lesson: 'debt' });
+  if (runway < 3 && !unknown.includes('cash'))
     insights.push({ id: 'fund', title: 'Your safety net is thin', value: runway, text: `Your cash covers about ${runway.toFixed(1)} months of needs. Three to six months is a common target before taking bigger investing risks.`, lesson: 'fund' });
   if (income && of('dining') > income * 0.06)
-    insights.push({ id: 'dining', title: 'Eating out adds up', value: of('dining'), text: `About $${fmt(of('dining'))} a month goes on eating out. Cutting a quarter frees up $${fmt(of('dining') * 0.25)} a month.`, lesson: 'budget' });
+    insights.push({ id: 'dining', title: 'Eating out adds up', value: of('dining'), text: `About ${fmt(of('dining'))} a month goes on eating out. Cutting a quarter frees up ${fmt(of('dining') * 0.25)} a month.`, lesson: 'budget' });
   if (subscriptions.length)
-    insights.push({ id: 'subs', title: `${subscriptions.length} repeating ${subscriptions.length === 1 ? 'payment' : 'payments'} found`, value: subsTotal, text: `${subscriptions.slice(0, 3).map((s) => s.name).join(', ')} cost $${fmt(subsTotal)} a month, or $${fmt(subsTotal * 12)} a year. Keep the ones you use.`, lesson: 'budget' });
+    insights.push({ id: 'subs', title: `${subscriptions.length} repeating ${subscriptions.length === 1 ? 'payment' : 'payments'} found`, value: subsTotal, text: `${subscriptions.slice(0, 3).map((s) => s.name).join(', ')} cost ${fmt(subsTotal)} a month, or ${fmt(subsTotal * 12)} a year. Keep the ones you use.`, lesson: 'budget' });
   if (left > 0)
-    insights.push({ id: 'surplus', title: 'You have room to grow', value: left, text: `After spending, about $${fmt(left)} a month is left. Giving it a job is where investing starts.`, lesson: 'compound' });
+    insights.push({ id: 'surplus', title: 'You have room to grow', value: left, text: `After spending, about ${fmt(left)} a month is left. Giving it a job is where investing starts.`, lesson: 'compound' });
   else if (income)
-    insights.push({ id: 'gap', title: 'More is going out than coming in', value: left, text: `You spend about $${fmt(-left)} a month more than you earn. Close that gap before investing.`, lesson: 'budget' });
+    insights.push({ id: 'gap', title: 'More is going out than coming in', value: left, text: `You spend about ${fmt(-left)} a month more than you earn. Close that gap before investing.`, lesson: 'budget' });
 
   return {
-    source, months: Math.round(months * 10) / 10, count: rows.length,
+    source, region: place.id, unknown, months: Math.round(months * 10) / 10, count: totals?.count || rows.length,
     income: r0(income), spending, needs, wants, left, saving: r0(saving),
     cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested),
-    runway: Math.round(runway * 10) / 10, companies: findCompanies(rows, months), categories, subscriptions, subsTotal: r0(subsTotal), insights,
+    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights,
   };
 }
 
 // The only bank data the AI model receives: rounded totals and the well-known companies we recognised.
 // No personal names, dates, account details, single transactions or unrecognised shops.
 export function aiSummary(a) {
+  const place = regionOf(a.region); const hide = (k, v) => (a.unknown?.includes(k) ? 'not known' : v);
   return {
+    country: place.name, currency: place.money,
     monthly_income: a.income, monthly_needs: a.needs, monthly_wants: a.wants, monthly_left_over: a.left,
-    monthly_moved_to_savings: a.saving, cash: a.cash, credit_card_debt: a.cardDebt, invested: a.invested,
-    months_of_needs_covered: a.runway, repeating_payments_count: a.subscriptions.length, repeating_payments_monthly: a.subsTotal,
+    monthly_moved_to_savings: a.saving, cash: hide('cash', a.cash), credit_card_debt: hide('debt', a.cardDebt), invested: hide('debt', a.invested),
+    months_of_needs_covered: hide('cash', a.runway), repeating_payments_count: a.subscriptions.length, repeating_payments_monthly: a.subsTotal,
     public_companies_they_buy_from: a.companies.map((c) => ({ name: c.name, kind: TYPES[c.type].label, monthly_spend: c.monthly })),
     spending_by_category: Object.fromEntries(a.categories.map((c) => [c.label, c.monthly])),
   };

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { grow } from '../shared/market.js';
+import { money as usd, region, short } from '../shared/region.js';
 
-const usd = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
-const short = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${Math.round(n)}`);
 
-export default function GrowthChart({ suggested = 100 }) {
-  const [monthly, setMonthly] = useState(Math.max(20, Math.min(1000, Math.round(suggested / 10) * 10)));
+export default function GrowthChart({ suggested }) {
+  const k = region().scale;
+  const [monthly, setMonthly] = useState(Math.max(20, Math.min(1000, Math.round((suggested ? suggested / k : 100) / 10) * 10)) * k);
   const [years, setYears] = useState(30);
   const [rate, setRate] = useState(6);
   const [hover, setHover] = useState(null);
@@ -25,7 +25,7 @@ export default function GrowthChart({ suggested = 100 }) {
   return (
     <section className="calc" aria-label="Growth calculator">
       <div className="calc-inputs">
-        {Range({ label: 'Invest each month', value: monthly, set: setMonthly, min: 20, max: 1000, step: 10, show: usd })}
+        {Range({ label: 'Invest each month', value: monthly, set: setMonthly, min: 20 * k, max: 1000 * k, step: 10 * k, show: usd })}
         {Range({ label: 'For', value: years, set: setYears, min: 5, max: 45, step: 1, show: (v) => `${v} years` })}
         {Range({ label: 'Average yearly return', value: rate, set: setRate, min: 0, max: 10, step: 0.5, show: (v) => `${v}%` })}
       </div>

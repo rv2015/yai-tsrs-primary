@@ -2,6 +2,7 @@ import { Accounts } from './accounts.js';
 import { Person } from './person.js';
 import { analyze } from '../shared/analysis.js';
 import { demoData } from '../shared/demo.js';
+import { regionFor, REGIONS } from '../shared/region.js';
 import { accountsReady, coachReady, mailReady, plaidReady } from './config.js';
 
 export { Accounts, Person };
@@ -27,10 +28,13 @@ async function api(request, env) {
   const person = user && env.PERSON.getByName(user.id);
 
   if (url.pathname === '/api/status' && !write) {
-    const mine = person ? await person.summary() : { linked: false, progress: null };
-    return json({ accounts: ready, email: mailReady(env), plaid: plaidReady(env), ai: Boolean(user && coachReady(env)), aiAvailable: coachReady(env), user: user && { name: user.name, email: user.email }, ...mine });
+    const mine = person ? await person.summary() : { linked: false, statement: null, region: null, progress: null };
+    // Cloudflare works out the visitor's country. It picks the first street shown and is not stored.
+    const country = regionFor(request.cf?.country);
+    return json({ country, accounts: ready, email: mailReady(env), plaid: plaidReady(env), ai: Boolean(user && coachReady(env)), aiAvailable: coachReady(env), user: user && { name: user.name, email: user.email }, ...mine });
   }
-  if (url.pathname === '/api/analysis' && !write) return json(person ? await person.analysis() : analyze(demoData()));
+  const region = Object.hasOwn(REGIONS, url.searchParams.get('region')) ? url.searchParams.get('region') : undefined;
+  if (url.pathname === '/api/analysis' && !write) return json(person ? await person.analysis(region) : analyze(demoData(Date.now(), region || 'us')));
   if (!write) return json({ error: 'Not found' }, 404);
 
   if (!user) return json({ error: 'Please sign in first.' }, 401);
