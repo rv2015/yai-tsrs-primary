@@ -17,7 +17,7 @@ export const moneyIn = (r, n, d = 0) => {
   const text = Math.abs(d ? n : Math.round(n)).toLocaleString(r.locale, { minimumFractionDigits: d, maximumFractionDigits: d });
   return `${n < 0 && /[1-9]/.test(text) ? '-' : ''}${r.symbol}${text}`;
 };
-const wordsIn = (r, t) => (r.id === 'us' ? t : t.replace(/\$(?=\d)/g, r.symbol).replace(/\bdollar/g, r.unit).replace(/\bcents\b/g, r.cents).replace(/\bcent\b/g, r.cent));
+const wordsIn = (r, t) => (r.id === 'us' ? t : t.replace(/(?<![A-Z])\$(?=\d)/g, r.symbol).replace(/\bdollar/g, r.unit).replace(/\bcents\b/g, r.cents).replace(/\bcent\b/g, r.cent));
 
 // The pages show one country at a time. The server never uses this: it passes a region instead.
 let now = REGIONS.us;

@@ -55,7 +55,7 @@ Until then people can sign up without confirming their address, and a forgotten 
 - Accounts use [Better Auth](https://better-auth.com). Passwords are hashed, sign-in tries are limited, and sessions last 14 days.
 - Each person has their own storage object. Plaid tokens and results are encrypted in it with AES-GCM. Raw transactions are never stored or sent to the browser.
 - A bank is disconnected when the person asks, deletes their account, or has not visited for 90 days.
-- The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, only after they agree. It gets no names, email addresses, dates, accounts, other shops or single transactions.
+- The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, plus their level, favourite company, finished lessons and hard topics, only after they agree. It gets no names, email addresses, dates, accounts, other shops or single transactions.
 - Plaid access is read-only (the transactions product). The app cannot move money.
 - All sign-ins go through one storage object, which suits an early launch. Split it before expecting many sign-ins per second.
 

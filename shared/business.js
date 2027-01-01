@@ -123,6 +123,8 @@ const LOCAL = {
 };
 const ALL = Object.fromEntries(Object.entries(LOCAL).map(([id, list]) => [id, [...list, ...COMPANIES.filter((c) => !list.some((x) => x.name === c.name))]]));
 export const companiesFor = (region) => ALL[region] || COMPANIES;
+// Any company the app knows, in any country.
+export const isCompany = (name) => [COMPANIES, ...Object.values(LOCAL)].some((l) => l.some((c) => c.name === name));
 export const matchCompany = (text, region) => companiesFor(region).find((c) => c.re.test(text));
 
 export function findCompanies(rows, months, region) {
@@ -141,7 +143,8 @@ export function findCompanies(rows, months, region) {
 export const profitShare = (type) => TYPES[type].split.at(-1)[1];
 
 // Three industries for the games: the learner's own first, then familiar ones.
-export function pickTypes(companies, first) {
+export function pickTypes(companies, first, star) {
+  companies = [...companies].sort((x, y) => (y.name === star) - (x.name === star));
   const own = [...new Set([...(first ? [first] : []), ...companies.map((c) => c.type)])];
   return [...new Set([...own, 'cafe', 'streaming', 'clothing'])].slice(0, 3).map((id) => ({ id, like: companies.find((c) => c.type === id)?.name || null }));
 }
