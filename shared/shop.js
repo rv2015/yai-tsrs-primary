@@ -7,6 +7,8 @@ export const SHOPS = {
   clothing: { name: 'Clothing shop', unit: 'item', goods: 'Making the clothes', price: 45, min: 25, max: 90, step: 1, cost: 17, base: 1800, elastic: 2.3, cap: 480, rent: 13000, wage: 6500 },
   grocery: { name: 'Grocery shop', unit: 'basket', goods: 'Buying the food', price: 32, min: 24, max: 48, step: 0.5, cost: 21, base: 4300, elastic: 3.6, cap: 1900, rent: 17000, wage: 6500 },
 };
+// The shop someone runs matches a company they pay, their favourite first.
+export const shopFor = (a, me = {}) => [...a.companies].sort((x, y) => (y.name === me.star) - (x.name === me.star)).find((c) => SHOPS[c.type]);
 export const SHARES = 100000;
 export const START = { quality: 3, staff: 3, ads: 2000 };
 

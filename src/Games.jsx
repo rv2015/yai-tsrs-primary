@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { applyOption, buildDecisions } from '../shared/decisions.js';
+import { applyOption, buildDecisions, startMoney } from '../shared/decisions.js';
 import { pickTypes, TYPES } from '../shared/business.js';
 import { applyReturns, direction, makeSeason, SLOTS, trade, worth } from '../shared/exchange.js';
-import { canList, explain, goPublic, newShop, runQuarter, sharePrice, SHARES, SHOPS, START } from '../shared/shop.js';
+import { canList, explain, goPublic, newShop, runQuarter, sharePrice, shopFor, SHARES, SHOPS, START } from '../shared/shop.js';
 import { CityGame } from './games/city.js';
 import { Penny } from './Friendly.jsx';
+import { nick } from '../shared/personal.js';
 import { local, money as real, play as usd } from '../shared/region.js';
-import { DriveGame } from './games/drive.js';
+import { AHEAD, DriveGame } from './games/drive.js';
 import { ShopGame } from './games/shop.js';
 
 const pct = (n) => `${n >= 0 ? '+' : ''}${Math.round(n * 100)}%`;
@@ -35,10 +36,10 @@ const Cover = ({ state, name }) => state === 'ready' ? null : (
 );
 
 const NAMES = { index: 'Index fund' };
-export function City({ a, focus, onExit, onDone, onAsk }) {
-  const types = useMemo(() => pickTypes(a.companies, focus), [a, focus]);
+export function City({ a, me, focus, onExit, onDone, onAsk }) {
+  const types = useMemo(() => pickTypes(a.companies, focus, me.star), [a, focus]); // eslint-disable-line
   const label = (s) => NAMES[s] || TYPES[types[SLOTS.indexOf(s)].id].label;
-  const like = (s) => (s === 'index' ? 'hundreds of companies' : types[SLOTS.indexOf(s)].like ? `like ${types[SLOTS.indexOf(s)].like}` : 'an everyday industry');
+  const like = (s) => (s === 'index' ? 'hundreds of companies' : types[SLOTS.indexOf(s)].like ? `like ${nick({ name: types[SLOTS.indexOf(s)].like })}` : 'an everyday industry');
   const fresh = { cash: 10000, a: 0, b: 0, c: 0, index: 0 };
   const [run, setRun] = useState(0); const season = useMemo(() => makeSeason(types.map((t) => t.id), (Math.random() * 1e9) | 0), [run, types]);
   const [h, setH] = useState(fresh); const [q, setQ] = useState(0); const [phase, setPhase] = useState('intro'); const [guess, setGuess] = useState(null);
@@ -48,6 +49,7 @@ export function City({ a, focus, onExit, onDone, onAsk }) {
   useEffect(() => { if (state === 'ready') game.current.setHoldings(h, 130); }, [h, state]); // eslint-disable-line
   const ev = season[Math.min(q, 7)]; const value = worth(h);
   const subject = ev.kind === 'company' ? label(ev.slot) : 'most shares';
+  const touch = ev.kind === 'company' && a.companies.find((c) => c.name === types[SLOTS.indexOf(ev.slot)].like);
   const move = (s, n) => { const next = trade(h, s, n); if (n < 0 && season[q - 1]?.kind === 'crash') setSold(true); setH(next); };
   const answer = (g) => {
     const ok = g === direction(ev.returns[ev.slot]); if (ok) setRight(right + 1);
@@ -74,7 +76,7 @@ export function City({ a, focus, onExit, onDone, onAsk }) {
       {phase === 'news' && <div className="panel side"><p className="when">Breaking news</p><h2>{local(ev.headline)}</h2><p><b>What happens to {subject.toLowerCase()} on the stock market?</b></p>
         {[['up', 'Prices rise'], ['flat', 'Barely move'], ['down', 'Prices fall']].map(([g, t]) => <button key={g} className="btn ghost" onClick={() => answer(g)}>{t}</button>)}</div>}
       {phase === 'result' && <div className="panel side" role="status"><div className="react"><Penny mood={guess.ok ? 'happy' : 'think'} size={56} /><h2>{guess.ok ? 'You called it!' : 'Not this time'}</h2></div>
-        <p className="big">{pct(lastRet[ev.slot])} <small>{ev.slot === 'index' ? 'index fund' : label(ev.slot).toLowerCase()}</small></p><p>{local(ev.why)}</p>
+        <p className="big">{pct(lastRet[ev.slot])} <small>{ev.slot === 'index' ? 'index fund' : label(ev.slot).toLowerCase()}</small></p><p>{local(ev.why)}</p>{touch && <p className="you2">This one is close to home. You pay {nick(touch)} about {real(touch.monthly)} a month{h[ev.slot] > 1 ? `, and here you also own ${usd(h[ev.slot])} of this industry. One story, seen as a customer and as an owner.` : '. As a customer you might not notice. An owner would.'}</p>}
         <ul className="returns">{SLOTS.map((s) => <li key={s}>{label(s)}<b className={lastRet[s] < 0 ? 'dn' : 'up'}>{pct(lastRet[s])}</b></li>)}</ul>
         {ev.kind === 'crash' && inShares > 1 && <p><b>Next you can sell, hold or buy more.</b> Selling now turns a paper loss into a real one.</p>}
         <button className="btn" onClick={next}>{q >= 7 ? 'See my results' : 'Next quarter'}</button></div>}
@@ -88,11 +90,12 @@ export function City({ a, focus, onExit, onDone, onAsk }) {
 }
 
 const Slide = ({ label, value, set, min, max, step = 1, show }) => <label className="range"><span>{label}<b>{show(value)}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} /></label>;
-export function Business({ a, onExit, onDone, onAsk }) {
-  const mine = a.companies.find((c) => SHOPS[c.type]); const type = mine?.type || 'cafe'; const t = SHOPS[type];
+export function Business({ a, me, name: who, onExit, onDone, onAsk }) {
+  const mine = shopFor(a, me); const type = mine?.type || 'cafe'; const t = SHOPS[type];
   const start = { ...START, price: t.price }; const [seed, setSeed] = useState(() => (Math.random() * 1e9) | 0);
   const [s, setS] = useState(() => newShop(type, seed)); const [plan, setPlan] = useState(start); const [phase, setPhase] = useState('intro'); const [part, setPart] = useState(0.3);
-  const name = { cafe: 'Corner & Co. Coffee', restaurant: 'The Daily Table', clothing: 'Thread & Co.', grocery: 'Fresh Corner Market' }[type];
+  const own = who && who.length <= 12 && { cafe: 'Coffee', restaurant: 'Kitchen', clothing: 'Clothes', grocery: 'Market' }[type];
+  const name = own ? `${who}’s ${own}` : { cafe: 'Corner & Co. Coffee', restaurant: 'The Daily Table', clothing: 'Thread & Co.', grocery: 'Fresh Corner Market' }[type];
   const [ref, game, state] = use3D((c) => new ShopGame(c, { type, name, calm: calm() }), [seed]);
   const set = (k) => (v) => setPlan({ ...plan, [k]: v });
   const money = (n) => usd(n, n % 1 ? 2 : 0);
@@ -110,7 +113,7 @@ export function Business({ a, onExit, onDone, onAsk }) {
       <header className="hud"><button className="btn ghost" onClick={onExit}>Leave game</button>
         <dl><div><dt>Quarter</dt><dd>{Math.min(8, s.q + (phase === 'plan' ? 1 : 0)) || 1} of 8</dd></div><div><dt>Cash</dt><dd>{usd(s.cash)}</dd></div>{s.listed && <div><dt>Share price</dt><dd>{usd(s.price, 2)}</dd></div>}</dl></header>
       {state === 'ready' && phase === 'intro' && <div className="panel mid" role="dialog" aria-label="How to play"><Penny mood="hi" size={84} /><h2>Run the Business</h2>
-        <p>{mine ? `${a.source !== 'demo' ? 'You spend' : 'The sample account spends'} about ${real(mine.monthly)} a month at ${mine.name}. Now stand on the other side of the counter.` : 'You have been a customer. Now stand on the other side of the counter.'} This {t.name.toLowerCase()} is yours for eight quarters.</p>
+        <p>{mine ? `${a.source !== 'demo' ? 'You spend' : 'The sample account spends'} about ${real(mine.monthly)} a month at ${nick(mine)}. Now stand on the other side of the counter.` : 'You have been a customer. Now stand on the other side of the counter.'} This {t.name.toLowerCase()} is yours for eight quarters.</p>
         <p>Set prices, quality, staff and advertising. Make a profit in your first year and you can sell shares on the stock market.</p><button className="btn" onClick={() => setPhase('plan')}>Open the shop</button></div>}
       {state === 'ready' && phase === 'plan' && <div className="panel side"><h2>Plan quarter {s.q + 1}</h2>
         <Slide label={`Price per ${t.unit}`} value={plan.price} set={set('price')} min={t.min} max={t.max} step={t.step} show={money} />
@@ -121,7 +124,7 @@ export function Business({ a, onExit, onDone, onAsk }) {
         <button className="btn" onClick={go}>Run the quarter</button></div>}
       {phase === 'report' && <div className="panel side" role="status"><div className="react"><Penny mood={r.profit >= 0 ? 'happy' : 'think'} size={48} /><h2>{r.profit >= 0 ? `You made ${usd(r.profit)}!` : `You lost ${usd(-r.profit)}`}</h2></div>
         <ul className="pl">{[['Sales', r.sales, 1], [t.goods, -r.goods], ['Staff', -r.staff], ['Rent', -r.rent], ['Advertising', -r.ads], ['Profit', r.profit, 1]].map(([n, v, k]) => <li key={n} className={k ? 'sum' : ''}><span>{n}</span><b>{usd(v)}</b><i><u style={{ width: `${Math.min(100, (Math.abs(v) / top) * 100)}%`, background: k ? 'var(--c1)' : 'var(--c2)' }} /></i></li>)}</ul>
-        <p className="fine">{r.sold.toLocaleString('en-US')} {t.unit}s sold{r.lost > 0 ? `, ${r.lost.toLocaleString('en-US')} customers turned away` : ''}.</p><p>{explain(s)}</p>
+        <p className="fine">{r.sold.toLocaleString('en-US')} {t.unit}s sold{r.lost > 0 ? `, ${r.lost.toLocaleString('en-US')} customers turned away` : ''}.</p>{mine?.visits > 0 && <p className="fine">A regular who came as often as you go to {nick(mine)}, about {mine.visits} {mine.visits === 1 ? 'time' : 'times'} a month, would have paid you {usd(plan.price * mine.visits * 3)} this quarter.</p>}<p>{explain(s)}</p>
         {s.listed && s.oldPrice && <p><b>Shares moved from {usd(s.oldPrice, 2)} to {usd(s.price, 2)}.</b> {s.surprise > 0.05 ? local('You beat what shareholders hoped for, so buyers now pay more for each dollar you earn.') : s.surprise < -0.05 ? `Shareholders hoped for more${r.profit > 0 ? ', so even a profit can lower the price' : ''}.` : 'You did about what shareholders expected, and expected news is already in the price.'}</p>}
         <button className="btn" onClick={next}>{s.q >= 8 ? 'See my results' : 'Continue'}</button></div>}
       {phase === 'ipo' && <div className="panel side" role="dialog" aria-label="Go public"><h2>Sell shares to the public?</h2><p>Your company is split into 100,000 shares. Based on last quarter’s profit, buyers would pay about <b>{usd(offer, 2)}</b> each. This first sale is called an IPO.</p>
@@ -132,14 +135,14 @@ export function Business({ a, onExit, onDone, onAsk }) {
       {phase === 'end' && <div className="panel mid" role="dialog" aria-label="Results"><Penny mood="happy" size={84} /><h2>{s.listed ? `Your shares went from ${usd(s.first, 2)} to ${usd(s.price, 2)}` : `You finished with ${usd(s.cash)} in cash`}</h2>
         <ul className="quarters">{s.history.map((x, i) => <li key={i} title={`Quarter ${i + 1}: ${usd(x.profit)}`}><b>{usd(x.profit)}</b><i style={{ height: `${Math.max(3, (Math.abs(x.profit) / Math.max(...s.history.map((y) => Math.abs(y.profit)), 1)) * 70)}px`, background: x.profit < 0 ? '#b03a2e' : 'var(--c1)' }} />Q{i + 1}</li>)}</ul>
         <p>{s.listed ? `A share is a slice of a business like this one. You own ${Math.round(s.owned * 100)}% and strangers own the rest, and all of you depend on the next quarter’s profit.` : 'You never listed. Many good businesses stay private. Selling shares brings in money to grow, but also new owners to answer to.'}</p>
-        <div className="row"><button className="btn" onClick={again}>Start again</button><button className="btn ghost" onClick={() => onAsk(`I ran a ${t.name.toLowerCase()} in Run the Business. ${s.listed ? `My share price went from ${usd(s.first, 2)} to ${usd(s.price, 2)}.` : `I stayed private and ended with ${usd(s.cash)}.`} How is this similar to ${mine ? mine.name : 'a real company'}?`)}>Ask Penny</button></div></div>}
+        <div className="row"><button className="btn" onClick={again}>Start again</button><button className="btn ghost" onClick={() => onAsk(`I ran a ${t.name.toLowerCase()} in Run the Business. ${s.listed ? `My share price went from ${usd(s.first, 2)} to ${usd(s.price, 2)}.` : `I stayed private and ended with ${usd(s.cash)}.`} How is this similar to ${mine ? nick(mine) : 'a real company'}?`)}>Ask Penny</button></div></div>}
     </div>
   );
 }
 
-export function Drive({ a, onExit, onDone, onAsk }) {
-  const decisions = useMemo(() => buildDecisions(a), [a]);
-  const begin = { cash: 500, debt: 300, invested: 0, good: 0 };
+export function Drive({ a, me, onExit, onDone, onAsk }) {
+  const decisions = useMemo(() => buildDecisions(a, me), [a]); // eslint-disable-line
+  const begin = useMemo(() => startMoney(a), [a]);
   const [run, setRun] = useState(0); const [s, setS] = useState(begin); const [i, setI] = useState(0);
   const [phase, setPhase] = useState('intro'); const [lane, setLane] = useState(1); const [last, setLast] = useState(null); const [paused, setPaused] = useState(false);
   const cb = useRef({});
@@ -148,7 +151,7 @@ export function Drive({ a, onExit, onDone, onAsk }) {
     end: () => setPhase('end'),
   };
   const bar = useRef(null);
-  const [ref, game, state] = use3D((c) => new DriveGame(c, decisions, { onGate: (...x) => cb.current.gate(...x), onEnd: () => cb.current.end(), onProgress: (m) => { if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, 1 - m / 175)})`; } }), [run]);
+  const [ref, game, state] = use3D((c) => new DriveGame(c, decisions, { onGate: (...x) => cb.current.gate(...x), onEnd: () => cb.current.end(), onProgress: (m) => { if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, 1 - m / AHEAD)})`; } }), [run]);
   const steer = (l) => { const v = Math.max(0, Math.min(2, l)); setLane(v); game.current?.steer(v); };
   const pause = () => { setPaused(!paused); if (game.current) game.current.paused = !paused; };
   useEffect(() => {
@@ -171,14 +174,14 @@ export function Drive({ a, onExit, onDone, onAsk }) {
       <Cover state={state} name="Money Drive" />
       <header className="hud"><button className="btn ghost" onClick={onExit}>Leave game</button>
         <dl><div><dt>Cash</dt><dd>{usd(s.cash)}</dd></div><div><dt>Debt</dt><dd>{usd(s.debt)}</dd></div><div><dt>Invested</dt><dd>{usd(s.invested)}</dd></div></dl></header>
-      {state === 'ready' && phase === 'intro' && <div className="panel mid" role="dialog" aria-label="How to play"><Penny mood="hi" size={84} /><h2>Money Drive</h2><p>Ten money choices wait along this road. Steer into the lane of your answer before you reach the sign. {a.source !== 'demo' ? 'Several come from your own spending.' : 'Several use the sample account’s spending.'}</p>
+      {state === 'ready' && phase === 'intro' && <div className="panel mid" role="dialog" aria-label="How to play"><Penny mood="hi" size={84} /><h2>Money Drive</h2><p>Ten money choices wait along this road. Steer into the lane of your answer before you reach the sign. {a.source !== 'demo' ? 'You start with your own cash and card debt as far as we know them, and the choices use your own spending.' : 'You start with the sample shopper’s cash and card debt.'}</p>
         <p>Use the arrow keys, press 1, 2 or 3, or tap an answer.</p><button className="btn" onClick={drive}>Start driving</button></div>}
       {phase === 'drive' && d && <div className="ask"><div className="ask-top"><h2><small>{i + 1} of 10</small>{d.q}</h2><button className="btn ghost small" onClick={pause}>{paused ? 'Keep driving' : 'Pause to think'}</button></div>
         <div className="lanes">{d.options.map((o, k) => <button key={o.label} aria-pressed={lane === k} onClick={() => steer(k)}><i>{k + 1}</i>{o.label}</button>)}</div><div className="dist"><span ref={bar} /></div></div>}
       {phase === 'explain' && last && <div className="panel low" role="status"><div className="react"><Penny mood={last.o.best ? 'happy' : 'think'} size={56} /><h2>{last.o.best ? 'Smart move!' : 'There was a stronger choice'}</h2></div>
         <p><b>You chose:</b> {last.o.label}.{!last.o.best && <> <b>Stronger:</b> {last.d.options.find((o) => o.best).label}.</>}</p><p>{last.d.why}</p><button className="btn" autoFocus onClick={cont}>{i === 9 ? 'Finish the drive' : 'Keep driving'}</button></div>}
-      {phase === 'end' && <div className="panel mid" role="dialog" aria-label="Results"><Penny mood="happy" size={84} /><h2>{s.good} of 10 strong choices</h2><p>You arrive with {usd(s.cash)} in cash, {usd(s.invested)} invested and {usd(s.debt)} of debt. That makes you worth {usd(net)}, starting from {usd(200)}.</p>
-        <p>{s.debt > 500 ? 'Debt did most of the damage. Each small balance looked harmless on its own.' : 'You kept debt low, which leaves more of every payday for you.'}</p>
+      {phase === 'end' && <div className="panel mid" role="dialog" aria-label="Results"><Penny mood="happy" size={84} /><h2>{s.good} of 10 strong choices</h2><p>You arrive with {usd(s.cash)} in cash, {usd(s.invested)} invested and {usd(s.debt)} of debt. That makes you worth {usd(net)}, starting from {usd(begin.cash - begin.debt)}.</p>
+        <p>{s.debt > begin.debt + 200 ? 'Debt did most of the damage. Each small balance looked harmless on its own.' : 'You kept debt low, which leaves more of every payday for you.'}</p>
         <div className="row"><button className="btn" onClick={() => { setS(begin); setI(0); setLane(1); setLast(null); setPhase('intro'); setRun(run + 1); }}>Drive again</button><button className="btn ghost" onClick={() => onAsk(`In Money Drive I made ${s.good} of 10 strong choices and ended with ${usd(s.debt)} of debt. What should I practise?`)}>Ask Penny</button></div></div>}
     </div>
   );

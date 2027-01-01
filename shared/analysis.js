@@ -11,6 +11,7 @@ export const LABELS = {
   dining: 'Eating out', shopping: 'Shopping', fun: 'Entertainment', travel: 'Travel', personal: 'Personal care',
   fees: 'Fees and interest', other: 'Everything else',
 };
+const TOPICS = { share: 'owning shares', business: 'sales, costs and profit', price: 'what moves share prices', market: 'how exchanges work', read: 'reading company reports', spread: 'diversification and index funds', basics: 'being ready to invest' };
 const GROUP = {
   housing: 'needs', groceries: 'needs', transport: 'needs', health: 'needs', debt: 'needs', fees: 'needs',
   dining: 'wants', shopping: 'wants', fun: 'wants', travel: 'wants', personal: 'wants', other: 'wants',
@@ -113,9 +114,15 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
 
 // The only bank data the AI model receives: rounded totals and the well-known companies we recognised.
 // No personal names, dates, account details, single transactions or unrecognised shops.
-export function aiSummary(a) {
+// With `progress` it also gets the learner's level, favourite company and lessons, so answers fit them.
+export function aiSummary(a, progress) {
   const place = regionOf(a.region); const hide = (k, v) => (a.unknown?.includes(k) ? 'not known' : v);
+  const me = progress?.me || {}; const done = Object.keys(progress?.lessons || {});
   return {
+    ...(me.level != null && { learner_level: ['new to shares', 'knows a bit about shares', 'fairly confident about shares'][me.level] }),
+    ...(a.companies.some((c) => c.name === me.star) && { most_curious_about: me.star }),
+    ...(done.length && { lessons_finished: done.map((id) => TOPICS[id]).filter(Boolean) }),
+    ...(me.missed?.length && { topics_they_found_hard: [...new Set(me.missed.map((id) => TOPICS[id.slice(0, -1)]))].filter(Boolean) }),
     country: place.name, currency: place.money,
     monthly_income: a.income, monthly_needs: a.needs, monthly_wants: a.wants, monthly_left_over: a.left,
     monthly_moved_to_savings: a.saving, cash: hide('cash', a.cash), credit_card_debt: hide('debt', a.cardDebt), invested: hide('debt', a.invested),

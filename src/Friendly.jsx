@@ -1,3 +1,5 @@
+import { nick } from '../shared/personal.js';
+
 // All drawings use one ink outline and the five brand colours, like a two-colour print.
 const Y = '#f3af00'; const B = '#207796'; const L = '#dff3fa'; const K = '#201600'; const W = '#ffffff';
 const R = (x, y, w, h, f = W, more) => <rect x={x} y={y} width={w} height={h} fill={f} {...more} />;
@@ -63,7 +65,7 @@ const BUILD = {
 function Shop({ s, on }) {
   const [w, [x, y, sw, sh, bg, ink], draw] = BUILD[s.type];
   // The sign shows the shop people know: "Trent (Zudio, Westside)" becomes "Zudio".
-  const sign = s.name && (s.name.match(/\(([^,)]+)/)?.[1] || s.name);
+  const sign = s.name && nick(s);
   return <Ink viewBox={`0 0 ${w} 240`}>{draw(on ? '#ffd257' : '#a9d3e0')}{R(x, y, sw, sh, bg)}{sign && <text x={x + sw / 2} y={y + sh / 2} dominantBaseline="central" textAnchor="middle" stroke="none" fill={ink} fontWeight="850" fontSize={Math.min(17, (sw - 10) / (sign.length * 0.6))}>{sign}</text>}</Ink>;
 }
 export function Street({ shops, pick, onPick, money }) {

@@ -108,7 +108,7 @@ export class Person extends DurableObject {
     if (asked.length >= 60) return [429, { error: 'That is all the coach can answer today. Come back tomorrow.' }];
     if (asked.filter((t) => now - t < 60000).length >= 10) return [429, { error: 'Take a short break and ask again in a minute.' }];
     this.kv.put('asked', [...asked, now]);
-    return [200, { answer: await askCoach(this.env, aiSummary(await this.analysis(region)), messages.map(({ role, content }) => ({ role, content }))) }];
+    return [200, { answer: await askCoach(this.env, aiSummary(await this.analysis(region), this.kv.get('progress')), messages.map(({ role, content }) => ({ role, content }))) }];
   }
 
   async forgetBank() {

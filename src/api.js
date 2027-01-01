@@ -53,11 +53,11 @@ export const changePassword = (currentPassword, newPassword) => auth('change-pas
 export const deleteAccount = (password) => auth('delete-user', { password });
 export const saveProgress = (p) => call('/api/progress', p);
 export const disconnect = () => call('/api/disconnect', {});
-export async function askCoach(a, messages) {
+export async function askCoach(a, messages, progress) {
   if (!PREVIEW) return (await call('/api/coach', { consent: true, messages, region: a.region })).answer;
   const talk = messages.map((m) => `${m.role === 'user' ? 'Learner' : 'Coach'}: ${m.content}`).join('\n\n');
   try {
-    const { text } = await sample(`${SYSTEM}\n\nLearner's rounded monthly data (${regionOf(a.region).money}): ${JSON.stringify(aiSummary(a))}\n\nConversation so far:\n${talk}\n\nWrite only the coach's next reply.`, { cache: false });
+    const { text } = await sample(`${SYSTEM}\n\nLearner's rounded monthly data (${regionOf(a.region).money}): ${JSON.stringify(aiSummary(a, progress))}\n\nConversation so far:\n${talk}\n\nWrite only the coach's next reply.`, { cache: false });
     return text.replace(/\s*—\s*/g, ', ');
   } catch (e) { throw new Error(e?.code === 'rate_limited' ? 'The coach needs a short break. Try again in a minute.' : 'The coach could not answer. Please try again.'); }
 }
