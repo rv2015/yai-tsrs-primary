@@ -8,7 +8,7 @@ export async function askCoach(env, summary, messages) {
       model: env.AI_MODEL || 'openai/gpt-oss-120b',
       temperature: 0.4,
       max_tokens: 900,
-      messages: [{ role: 'system', content: `${SYSTEM}\n\nLearner's rounded monthly data (US dollars): ${JSON.stringify(summary)}` }, ...messages],
+      messages: [{ role: 'system', content: `${SYSTEM}\n\nLearner's rounded monthly data (${summary.currency}): ${JSON.stringify(summary)}` }, ...messages],
     }),
     signal: AbortSignal.timeout(30000),
   });

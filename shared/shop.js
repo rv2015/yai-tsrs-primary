@@ -1,5 +1,6 @@
 // Run the Business: a small shop economy. All amounts are per quarter.
 import { rng } from './market.js';
+import { play } from './region.js';
 export const SHOPS = {
   cafe: { name: 'Coffee shop', unit: 'cup', goods: 'Coffee and milk', price: 5, min: 2.5, max: 9, step: 0.25, cost: 1.5, base: 14200, elastic: 2.3, cap: 3700, rent: 11000, wage: 6500 },
   restaurant: { name: 'Restaurant', unit: 'meal', goods: 'Ingredients', price: 13, min: 7, max: 24, step: 0.5, cost: 4.2, base: 6900, elastic: 2.3, cap: 1500, rent: 14000, wage: 7500 },
@@ -48,8 +49,8 @@ export function explain(s) {
   if (r.lost > r.demand * 0.08) return `You turned away ${r.lost.toLocaleString('en-US')} customers because you did not have enough staff. More staff costs money, but each lost sale does too.`;
   if (r.capacity > r.sold * 1.45) return 'Your staff had time to spare. You paid for work you did not need, so a smaller team or more customers would raise profit.';
   const per = (r.sales - r.goods) / r.sold;
-  if (per < t.price * 0.42 && s.type !== 'grocery') return `After ${t.goods.toLowerCase()}, you keep only $${per.toFixed(2)} per ${t.unit}. That has to pay for staff and rent before you see any profit.`;
+  if (per < t.price * 0.42 && s.type !== 'grocery') return `After ${t.goods.toLowerCase()}, you keep only ${play(per, 2)} per ${t.unit}. That has to pay for staff and rent before you see any profit.`;
   if (s.rep < 2.4) return 'Low quality is catching up with you. Your reputation is slipping, and fewer people come back.';
-  if (r.profit > 0) return `Each ${t.unit} left you $${per.toFixed(2)} after ${t.goods.toLowerCase()}. You sold enough to cover staff and rent, and the rest is profit.`;
+  if (r.profit > 0) return `Each ${t.unit} left you ${play(per, 2)} after ${t.goods.toLowerCase()}. You sold enough to cover staff and rent, and the rest is profit.`;
   return 'Fixed costs like rent do not shrink when sales do. You need more customers, or more money from each one.';
 }

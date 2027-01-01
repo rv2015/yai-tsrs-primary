@@ -14,7 +14,7 @@ function Form({ button, go, children }) {
   return <form className="stack" onSubmit={submit}>{children}{err && <p className="alert" role="alert">{err}</p>}<button className="btn" disabled={busy}>{busy ? 'One moment' : button}</button></form>;
 }
 
-export default function Account({ status, why, entered, left, leave, busy, signOut }) {
+export default function Account({ status, why, entered, left, leave, forget, busy, signOut }) {
   const query = new URLSearchParams(location.search); const token = query.get('token');
   const [view, setView] = useState(token ? 'reset' : status.user ? 'me' : why ? 'up' : 'in'); const [note, setNote] = useState(query.get('error') ? 'That link has expired or was already used. Please ask for a new one.' : '');
   const show = (v, n = '') => { setView(v); setNote(n); if (location.search) history.replaceState(null, '', '/'); };
@@ -24,6 +24,7 @@ export default function Account({ status, why, entered, left, leave, busy, signO
 
   if (status.user) return <section className="account"><Penny size={84} /><h1>Hi {status.user.name}!</h1><p className="lead">{status.user.email}</p>{tell}
     <h2>Your bank</h2>{status.linked ? <><p>Connected, read only. We disconnect it for you after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={leave}>Disconnect and delete bank data</button></> : <p>No bank is connected.</p>}
+    {status.statement && <><p>We also keep the totals from your bank statement, and delete them after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={forget}>Delete my statement results</button></>}
     <h2>Change password</h2><Form button="Change password" go={async (f, el) => { await changePassword(f['current-password'], f['new-password']); el.reset(); setNote('Your password is changed. Other devices were signed out.'); scrollTo(0, 0); }}>
       <Field label="Current password" type="password" name="current-password" autoComplete="current-password" /><Field label="New password" {...NEW} /></Form>
     <h2>Sign out</h2><button className="btn ghost" disabled={!!busy} onClick={signOut}>Sign out</button>

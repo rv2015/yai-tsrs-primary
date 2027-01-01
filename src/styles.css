@@ -75,3 +75,5 @@ nav button{border-radius:0;padding:.5rem .2rem;margin-right:1rem;border-bottom:3
 .meter{background:#fff;border:2px solid var(--ink)}.meter i{border-radius:0}fieldset>button{border-color:var(--ink);box-shadow:0 3px 0 var(--ink)}fieldset>button:hover{background:var(--light)}.coach form input{border-color:var(--ink)}
 @media(max-width:820px){nav button{margin:0;border-bottom:0;border-top:4px solid transparent}nav{box-shadow:0 -2px 0 var(--ink);padding-top:0}.inside{padding:2rem 1rem 2.4rem;margin-bottom:1.6rem}.inside h2{font-size:2.1rem}.path .spot{width:52px}.path li:nth-child(even){margin-left:4%!important}.street small{font-size:.8rem}}
 html{overflow-x:clip}
+.country{display:flex;align-items:center;gap:.6rem;margin:0 0 1.1rem;font-weight:700}.country select{font:inherit;color:var(--ink);padding:.5rem .7rem;border:2px solid var(--ink);border-radius:3px;background:#fff;min-height:44px}
+label.btn{display:inline-flex;align-items:center;cursor:pointer}label.btn:focus-within{outline:3px solid var(--yellow);outline-offset:3px}.hide{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}

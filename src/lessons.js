@@ -1,5 +1,7 @@
-const usd = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+import { local, money, region } from '../shared/region.js';
+
 export function buildLessons(a) {
+  const r = region(); const unknown = a.unknown || [];
   const top = a.companies[0]; const names = a.companies.slice(0, 3).map((c) => c.name).join(', ');
   return [
     { id: 'share', title: 'What a share really is', time: '3 min', lab: 'slice', pages: [
@@ -15,7 +17,7 @@ export function buildLessons(a) {
       ['The surprise matters', 'If everyone expects a great result and it is only good, the price can fall. If everyone fears a disaster and it is merely bad, the price can rise.', 'Ask what people expected, not only what happened.']],
       quiz: [['Record profit is announced and shares drop. Most likely', ['The market is broken', 'Buyers had hoped for even more', 'Profit does not matter'], 1, 'The price already included high hopes.'], ['Coffee beans get expensive. First effect on a coffee chain?', ['Higher costs, lower expected profit', 'More customers', 'No effect'], 0, 'Unless it can raise prices without losing visitors.']] },
     { id: 'market', title: 'Inside the stock market', time: '4 min', lab: 'exchange', pages: [
-      ['A meeting place', 'A stock exchange matches people who want to buy with people who want to sell. When you buy a share, the money usually goes to another investor, not to the company.', 'The company got its money when it first sold the shares, in its IPO.'],
+      ['A meeting place', 'A stock exchange matches people who want to buy with people who want to sell. When you buy a share, the money usually goes to another investor, not to the company.', `The company got its money when it first sold the shares, in its IPO.${r.market && ` ${r.market}`}`],
       ['Two ways to order', 'A market order says: now, at the best price available. A limit order says: only at my price or better, even if I have to wait.', 'Try both on the exchange below.']],
       quiz: [['Who sets a share price?', ['The government', 'The company’s boss', 'Buyers and sellers'], 2, 'It is the last price two sides agreed on.'], ['You want 10 shares, but only at $20 or less. Use a', ['Market order', 'Limit order'], 1, 'It protects your price, but it may never be filled.']] },
     { id: 'read', title: 'Read a company like a detective', time: '4 min', lab: 'detective', pages: [
@@ -24,11 +26,11 @@ export function buildLessons(a) {
       quiz: [['Share A costs $5 and share B costs $500. Which is cheaper?', ['A', 'B', 'You cannot tell yet'], 2, 'Compare the price with the profit behind each share.'], ['Sales are growing fast but the company loses money. You should', ['Assume it will win', 'Find out why, and how long its cash lasts', 'Ignore the loss'], 1, 'Some great companies started that way. So did many that failed.']] },
     { id: 'spread', title: 'One stock or a whole basket', time: '5 min', lab: 'spread', calculator: true, pages: [
       ['Never one egg', 'Even experts pick companies that fail. Owning many means one failure hurts less. That is diversification.', a.companies.length > 2 ? 'Owning only the companies you shop at would still leave you with a narrow mix.' : ''],
-      ['The index fund shortcut', 'An index fund buys a small piece of hundreds of companies at once, usually for a very low fee. It gives you the average result. Over many years, most professional pickers have done worse than that.', 'Broad markets have still fallen by a third or more at times, so this is for money you can leave for years.']],
+      ['The index fund shortcut', 'An index fund buys a small piece of hundreds of companies at once, usually for a very low fee. It gives you the average result. Over many years, most professional pickers have done worse than that.', `Broad markets have still fallen by a third or more at times, so this is for money you can leave for years.${r.fund && ` ${r.fund}`}`]],
       quiz: [['What can diversification not protect you from?', ['One company failing', 'The whole market falling', 'A bad boss'], 1, 'In a crash almost everything falls. Time and spare cash help there.'], ['Why do low fees matter?', ['They come out every year and add up', 'They do not', 'They stop crashes'], 0, 'Money lost to fees can never grow.']] },
     { id: 'basics', title: 'Before you invest', time: '3 min', game: ['drive', 'Money Drive'], pages: [
-      ['Three quick checks', 'Clear expensive card debt, because avoiding 20% interest is a certain win. Keep some months of needs in cash, so you never have to sell shares in a crash. Invest only money you can leave alone for five years or more.', `In this data: ${usd(a.cardDebt)} of card debt, and cash for about ${a.runway} months of needs.`],
+      ['Three quick checks', `Clear expensive card debt, because avoiding ${r.card} interest is a certain win. Keep some months of needs in cash, so you never have to sell shares in a crash. Invest only money you can leave alone for five years or more.`, unknown.includes('debt') ? 'Your statement does not show all your cards and savings, so check these yourself.' : `In this data: ${money(a.cardDebt)} of card debt, and cash for about ${a.runway} months of needs.`],
       ['Spot a scam', 'Guaranteed returns, pressure to act today, or a stranger with a secret tip. Any one of these means stop.', 'Real investments can go down, and honest sellers say so.']],
       quiz: [['"Guaranteed 20% a month" is', ['A lucky find', 'Almost certainly a scam'], 1, 'Nobody can promise that.'], ['You need the money next year. It belongs in', ['Savings', 'Shares'], 0, 'There may be no time to recover from a fall.']] },
-  ].map((l) => ({ ...l, pages: l.pages.map((p) => p.filter(Boolean)) }));
+  ].map((l) => ({ ...l, pages: l.pages.map((p) => p.filter(Boolean).map(local)), quiz: l.quiz.map(([q, o, right, why]) => [local(q), o.map(local), right, local(why)]) }));
 }
