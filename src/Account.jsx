@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { region, REGIONS } from '../shared/region.js';
 import { Penny } from './Friendly.jsx';
-import { changePassword, deleteAccount, forgotPassword, resetPassword, signIn, signUp } from './api.js';
+import { changePassword, deleteAccount, forgotPassword, keepRegion, resetPassword, signIn, signUp } from './api.js';
 
 const Field = ({ label, hint, ...p }) => <label className="field"><span>{label}</span><input required {...p} />{hint && <small>{hint}</small>}</label>;
 const NEW = { type: 'password', name: 'new-password', autoComplete: 'new-password', minLength: 10, maxLength: 128, hint: 'At least 10 characters. A few random words work well.' };
@@ -36,8 +37,9 @@ export default function Account({ status, why, entered, left, leave, forget, bus
     : <p>Password reset emails are not switched on yet.</p>}<button className="link" onClick={() => show('in')}>Back to sign in</button></section>;
 
   if (view === 'up') return <section className="account"><Penny size={84} /><h1>Let’s get you set up</h1><p className="lead">{why || 'Save your progress and learn from your own spending.'}</p>{tell}
-    <Form button="Create account" go={async (f) => { const r = await signUp(f.name.trim(), f.email, f['new-password']); if (r.token) await entered(); else show('in', 'Almost done. Open the link we emailed you, then sign in.'); }}>
-      <Field label="First name" name="name" autoComplete="given-name" maxLength={60} /><Field label="Email" type="email" name="email" autoComplete="email" /><Field label="Password" {...NEW} /></Form>
+    <Form button="Create account" go={async (f) => { const r = await signUp(f.name.trim(), f.email, f['new-password']); if (r.token) await entered(f.country); else { await keepRegion(f.country); show('in', 'Almost done. Open the link we emailed you, then sign in.'); } }}>
+      <Field label="First name" name="name" autoComplete="given-name" maxLength={60} /><Field label="Email" type="email" name="email" autoComplete="email" /><Field label="Password" {...NEW} />
+      <label className="field"><span>Country</span><select name="country" defaultValue={region().id}>{Object.values(REGIONS).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><small>Our best guess. It sets your shops and money, and you can change it later on the home page.</small></label></Form>
     <p>Already have an account? <button className="link" onClick={() => show('in')}>Sign in</button></p></section>;
 
   return <section className="account"><Penny size={84} /><h1>Welcome back</h1>{why && <p className="lead">{why}</p>}{tell}

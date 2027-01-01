@@ -20,11 +20,11 @@ export class Person extends DurableObject {
   async read(key) { const box = this.kv.get(key); return box ? open(this.env.AUTH_SECRET, this.me, box) : null; }
   async write(key, value) { this.kv.put(key, await seal(this.env.AUTH_SECRET, this.me, value)); }
 
-  summary() { return { linked: Boolean(this.kv.get('token')), statement: this.kv.get('statementRegion') || null, progress: mergeProgress(this.kv.get('progress')) }; }
+  summary() { return { linked: Boolean(this.kv.get('token')), statement: this.kv.get('statementRegion') || null, region: this.kv.get('region') || null, progress: mergeProgress(this.kv.get('progress')) }; }
 
   // Each country has its own source: a connected bank, a saved statement, or the sample shopper.
   async analysis(region) {
-    const saved = this.kv.get('statementRegion'); const place = regionOf(region || (!this.kv.get('token') && saved) || 'us');
+    const saved = this.kv.get('statementRegion'); const place = regionOf(region || this.kv.get('region') || (!this.kv.get('token') && saved) || 'us');
     if (place.provider === 'upload') {
       const mine = saved === place.id && unpack(await this.read('statement').catch(() => null));
       if (!mine) return analyze(demoData(Date.now(), place.id));
@@ -74,6 +74,10 @@ export class Person extends DurableObject {
           if (old) await removeItem(this.env, old).catch((e) => console.error(JSON.stringify({ removeOldBank: e.code || e.message })));
           return [200, { ok: true }];
         }
+        case '/api/region':
+          if (regionOf(body.region).id !== body.region) return [400, { error: 'Please choose a country from the list.' }];
+          this.kv.put('region', body.region);
+          return [200, { region: body.region }];
         case '/api/statement': {
           const a = unpack(body);
           if (!a) return [400, { error: 'We could not read those results. Please choose the file again.' }];

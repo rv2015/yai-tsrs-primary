@@ -18,19 +18,23 @@ const getSample = () => Promise.race([Promise.resolve(window.claude?.use?.('samp
 let sample = null;
 export const getStatus = async () => {
   if (!PREVIEW) return call('/api/status');
-  return { accounts: false, plaid: false, ai: false, linked: false, statement: null, user: null, progress: null };
+  return { accounts: false, plaid: false, ai: false, linked: false, statement: null, region: null, user: null, progress: null };
 };
 export const previewAI = async () => Boolean(PREVIEW && (sample = sample || await getSample()));
 export const getAnalysis = (region) => (PREVIEW ? Promise.resolve(analyze(demoData(Date.now(), region))) : call(`/api/analysis?region=${region}`));
 
-// The chosen country, or a first guess from the device's time zone.
+// The country saved in the account, then the one chosen on this device, then where their saved data is from, then where they are, then the device's time zone.
 const GUESS = { 'Asia/Kolkata': 'in', 'Asia/Calcutta': 'in', 'Asia/Singapore': 'sg' };
 export function savedRegion(status) {
+  if (status.region) return status.region;
   let id = null; try { id = localStorage.getItem('moneyscape-region'); } catch { /* private mode */ }
   if (Object.hasOwn(REGIONS, id)) return id;
-  return status.linked ? 'us' : status.statement || GUESS[Intl.DateTimeFormat().resolvedOptions().timeZone] || 'us';
+  return status.linked ? 'us' : status.statement || status.country || GUESS[Intl.DateTimeFormat().resolvedOptions().timeZone] || 'us';
 }
-export const keepRegion = (id) => { try { localStorage.setItem('moneyscape-region', id); } catch { /* private mode */ } };
+export async function keepRegion(id, signedIn) {
+  try { localStorage.setItem('moneyscape-region', id); } catch { /* private mode */ }
+  if (signedIn) await call('/api/region', { region: id });
+}
 
 // Reads the file here in the browser. Only when signed in, the totals and known company names are saved to the account.
 export async function openStatement(file, region, signedIn) {

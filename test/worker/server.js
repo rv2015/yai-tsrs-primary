@@ -138,8 +138,22 @@ test('a saved statement belongs to one account and one country', async () => {
   expect(await get(a, 'in')).toMatchObject({ source: 'demo' });
 });
 
+test('finds the country a visitor is in', async () => {
+  const at = async (country) => (await (await exports.default.fetch(new Request(`${O}/api/status`, { cf: { country } }))).json()).country;
+  expect([await at('IN'), await at('SG'), await at('US'), await at('GB'), await at('T1'), await at(undefined)]).toEqual(['in', 'sg', 'us', null, null, null]);
+});
+
+test('remembers the chosen country on every device', async () => {
+  const cookie = await join('place@example.com');
+  expect((await status(cookie)).region).toBeNull();
+  for (const region of ['mars', '__proto__', null]) expect((await call('/api/region', { body: { region }, cookie })).status).toBe(400);
+  expect((await call('/api/region', { body: { region: 'sg' }, cookie })).status).toBe(200);
+  expect((await status(cookie)).region).toBe('sg');
+  expect(await (await call('/api/analysis', { cookie })).json()).toMatchObject({ region: 'sg' });
+});
+
 test('refuses strangers, other sites and bad input', async () => {
-  for (const p of ['/api/coach', '/api/plaid/link-token', '/api/plaid/exchange', '/api/disconnect', '/api/progress', '/api/statement', '/api/statement/delete']) expect((await call(p, { body: {} })).status).toBe(401);
+  for (const p of ['/api/coach', '/api/plaid/link-token', '/api/plaid/exchange', '/api/disconnect', '/api/progress', '/api/region', '/api/statement', '/api/statement/delete']) expect((await call(p, { body: {} })).status).toBe(401);
   const cookie = await join('safe@example.com');
   expect((await call('/api/disconnect', { body: {}, cookie, origin: 'https://evil.test' })).status).toBe(403);
   expect((await call('/api/disconnect', { body: {}, cookie, origin: null })).status).toBe(403);

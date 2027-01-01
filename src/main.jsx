@@ -31,8 +31,8 @@ function App() {
   }, [progress, who]);
   const show = (d) => { setRegion(d.region); setA(d); }; // the page always shows one country's money
   const refresh = async () => { const s = await getStatus(); const d = await getAnalysis(savedRegion(s)); setStatus((old) => ({ ...s, ai: s.ai || Boolean(old?.ai) })); show(d); };
-  const country = (id) => act('Moving your street', async () => { const d = await getAnalysis(id); keepRegion(id); show(d); });
-  const upload = (file) => act('Reading your statement', async () => { const d = await openStatement(file, region().id, Boolean(status.user)); keepRegion(d.region); show(d); setStatus((s) => ({ ...s, statement: s.user ? d.region : null })); scrollTo(0, 0); });
+  const country = (id) => act('Moving your street', async () => { const d = await getAnalysis(id); await keepRegion(id, status.user); show(d); });
+  const upload = (file) => act('Reading your statement', async () => { const d = await openStatement(file, region().id, Boolean(status.user)); await keepRegion(d.region, status.user); show(d); setStatus((s) => ({ ...s, statement: s.user ? d.region : null })); scrollTo(0, 0); });
   const forget = () => act('Deleting your statement results', async () => { if (status.statement) await deleteStatement(); const d = await getAnalysis(region().id); show(d); setStatus((s) => ({ ...s, statement: null })); });
   useEffect(() => { refresh().catch((e) => setError(e.message)); previewAI().then((ok) => ok && setStatus((s) => ({ ...s, ai: true }))); }, []);
   const act = async (label, fn) => { setBusy(label); setError(''); try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(''); } };
@@ -41,7 +41,7 @@ function App() {
   const connect = () => (!status.user ? toAccount('Create a free account first, so your bank connection belongs only to you.') : act('Reading your bank data', async () => { if (await connectBank()) await refresh(); }));
   const leave = () => act('Disconnecting', async () => { await disconnect(); await refresh(); });
   const go = (t) => { setTab(t); setLesson(null); setGame(null); scrollTo(0, 0); };
-  const entered = async () => { await refresh(); setWhy(''); go('overview'); };
+  const entered = async (id) => { if (id) await keepRegion(id, true).catch(() => {}); await refresh(); setWhy(''); go('overview'); };
   const left = async () => { await refresh(); setProgress(EMPTY); go('overview'); };
   const toCoach = (q) => { setAsk(q); go('coach'); };
 

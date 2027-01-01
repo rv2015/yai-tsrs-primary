@@ -63,7 +63,9 @@ Until then people can sign up without confirming their address, and a forgotten 
 
 `shared/region.js` holds each country's currency, wording and source of spending. `provider` is the switch: `plaid` connects a bank, `upload` reads a statement. Local companies are in `shared/business.js` and the sample shopper is in `shared/demo.js`.
 
-India and Singapore use a CSV statement because their bank data networks are not open to a new app: India's Account Aggregator network needs a registration with a financial regulator, and Singapore's SGFinDex works through participating institutions. To add a service such as Setu later, add its server calls next to `server/plaid.js` and change `provider`.
+India and Singapore use a CSV statement because their bank data networks are not open to a new app: India's Account Aggregator network needs a registration with a financial regulator, and Singapore's SGFinDex works through participating institutions. The first country shown comes from the visitor's location as Cloudflare reports it, or the device's time zone when that country is not covered. That guess is not stored. A country picked at sign-up or from the menu always wins, and is saved in the account.
+
+To add a service such as Setu later, add its server calls next to `server/plaid.js` and change `provider`.
 
 The statement is read in the browser by `shared/statement.js` and is never uploaded. For signed-in people, the browser sends rounded totals and recognised company names, which are stored encrypted and deleted after 90 days without a visit. The reader finds columns by their headings. It was tested with made-up files laid out like common bank exports, not with real ones from every bank.
 

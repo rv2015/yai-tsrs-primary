@@ -9,6 +9,8 @@ export const REGIONS = {
   sg: { id: 'sg', name: 'Singapore', provider: 'upload', code: 'SGD', money: 'Singapore dollars', symbol: 'S$', locale: 'en-SG', scale: 1, unit: 'dollar', cents: 'cents', cent: 'cent', card: '27%',
     market: 'Singapore’s exchange is the SGX. Shares bought there are often kept in a CDP account.', fund: 'Singapore’s best known index, the Straits Times Index, follows only 30 companies, so it is a narrower mix than a world index.' },
 };
+// From a two-letter country code. Null for a country the app does not cover yet.
+export const regionFor = (code) => (/^(US|IN|SG)$/.test(code || '') ? code.toLowerCase() : null);
 export const regionOf = (id) => (Object.hasOwn(REGIONS, id) ? REGIONS[id] : REGIONS.us);
 
 export const moneyIn = (r, n, d = 0) => {
