@@ -6,7 +6,7 @@ import { canList, explain, goPublic, newShop, runQuarter, sharePrice, SHARES, SH
 import { CityGame } from './games/city.js';
 import { Penny } from './Friendly.jsx';
 import { local, money as real, play as usd } from '../shared/region.js';
-import { DriveGame } from './games/drive.js';
+import { AHEAD, DriveGame } from './games/drive.js';
 import { ShopGame } from './games/shop.js';
 
 const pct = (n) => `${n >= 0 ? '+' : ''}${Math.round(n * 100)}%`;
@@ -148,7 +148,7 @@ export function Drive({ a, onExit, onDone, onAsk }) {
     end: () => setPhase('end'),
   };
   const bar = useRef(null);
-  const [ref, game, state] = use3D((c) => new DriveGame(c, decisions, { onGate: (...x) => cb.current.gate(...x), onEnd: () => cb.current.end(), onProgress: (m) => { if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, 1 - m / 175)})`; } }), [run]);
+  const [ref, game, state] = use3D((c) => new DriveGame(c, decisions, { onGate: (...x) => cb.current.gate(...x), onEnd: () => cb.current.end(), onProgress: (m) => { if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0, 1 - m / AHEAD)})`; } }), [run]);
   const steer = (l) => { const v = Math.max(0, Math.min(2, l)); setLane(v); game.current?.steer(v); };
   const pause = () => { setPaused(!paused); if (game.current) game.current.paused = !paused; };
   useEffect(() => {
