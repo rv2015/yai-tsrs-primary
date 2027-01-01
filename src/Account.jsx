@@ -15,15 +15,17 @@ function Form({ button, go, children }) {
   return <form className="stack" onSubmit={submit}>{children}{err && <p className="alert" role="alert">{err}</p>}<button className="btn" disabled={busy}>{busy ? 'One moment' : button}</button></form>;
 }
 
-export default function Account({ status, why, entered, left, leave, forget, busy, signOut }) {
+export default function Account({ status, why, entered, left, leave, forget, busy, country, signOut }) {
   const query = new URLSearchParams(location.search); const token = query.get('token');
   const [view, setView] = useState(token ? 'reset' : status.user ? 'me' : why ? 'up' : 'in'); const [note, setNote] = useState(query.get('error') ? 'That link has expired or was already used. Please ask for a new one.' : '');
   const show = (v, n = '') => { setView(v); setNote(n); if (location.search) history.replaceState(null, '', '/'); };
+  const place = <label className="field"><span>Country</span><select value={region().id} disabled={!!busy} onChange={(e) => country(e.target.value)}>{Object.values(REGIONS).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><small>Sets the shops and money you see.</small></label>;
   const tell = note && <p className="notice" role="status">{note}</p>;
 
   if (view === 'reset') return <section className="account"><Penny size={84} /><h1>Choose a new password</h1>{tell}<Form button="Save password" go={async (f) => { await resetPassword(token, f['new-password']); show('in', 'Your password is changed. Please sign in.'); }}><Field label="New password" {...NEW} /></Form></section>;
 
   if (status.user) return <section className="account"><Penny size={84} /><h1>Hi {status.user.name}!</h1><p className="lead">{status.user.email}</p>{tell}
+    <div className="stack">{place}</div>
     <h2>Your bank</h2>{status.linked ? <><p>Connected, read only. We disconnect it for you after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={leave}>Disconnect and delete bank data</button></> : <p>No bank is connected.</p>}
     {status.statement && <><p>We also keep the totals from your bank statement, and delete them after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={forget}>Delete my statement results</button></>}
     <h2>Change password</h2><Form button="Change password" go={async (f, el) => { await changePassword(f['current-password'], f['new-password']); el.reset(); setNote('Your password is changed. Other devices were signed out.'); scrollTo(0, 0); }}>
@@ -39,11 +41,11 @@ export default function Account({ status, why, entered, left, leave, forget, bus
   if (view === 'up') return <section className="account"><Penny size={84} /><h1>Let’s get you set up</h1><p className="lead">{why || 'Save your progress and learn from your own spending.'}</p>{tell}
     <Form button="Create account" go={async (f) => { const r = await signUp(f.name.trim(), f.email, f['new-password']); if (r.token) await entered(f.country); else { await keepRegion(f.country); show('in', 'Almost done. Open the link we emailed you, then sign in.'); } }}>
       <Field label="First name" name="name" autoComplete="given-name" maxLength={60} /><Field label="Email" type="email" name="email" autoComplete="email" /><Field label="Password" {...NEW} />
-      <label className="field"><span>Country</span><select name="country" defaultValue={region().id}>{Object.values(REGIONS).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><small>Our best guess. It sets your shops and money, and you can change it later on the home page.</small></label></Form>
+      <label className="field"><span>Country</span><select name="country" defaultValue={region().id}>{Object.values(REGIONS).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><small>Our best guess. It sets your shops and money, and you can change it later in your account.</small></label></Form>
     <p>Already have an account? <button className="link" onClick={() => show('in')}>Sign in</button></p></section>;
 
   return <section className="account"><Penny size={84} /><h1>Welcome back</h1>{why && <p className="lead">{why}</p>}{tell}
     <Form button="Sign in" go={async (f) => { await signIn(f.email, f.password); await entered(); }}>
       <Field label="Email" type="email" name="email" autoComplete="email" /><Field label="Password" type="password" name="password" autoComplete="current-password" /></Form>
-    <button className="link" onClick={() => show('forgot')}>Forgot your password?</button><p>New here? <button className="link" onClick={() => show('up')}>Create an account</button></p></section>;
+    <button className="link" onClick={() => show('forgot')}>Forgot your password?</button><p>New here? <button className="link" onClick={() => show('up')}>Create an account</button></p><div className="stack aside">{place}</div></section>;
 }

@@ -7,8 +7,8 @@ const each = (list, fn) => list.map((v, i) => <g key={i}>{fn(v, i)}</g>);
 const Ink = ({ children, ...p }) => <svg aria-hidden="true" fill="none" stroke={K} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" {...p}>{children}</svg>;
 
 const FACE = { hi: 'M43 68q15 13 32-1', happy: 'M41 65q17 20 36-1-18 5-36 1z', think: 'M51 73l19-4' };
-export function Penny({ mood = 'hi', size = 120 }) {
-  return <Ink className={`penny ${mood}`} width={size} height={size * 1.12} viewBox="0 0 120 134" strokeWidth="3.6">
+export function Penny({ mood = 'hi', size = 120, ...at }) {
+  return <Ink {...at} className={`penny ${mood}`} width={size} height={size * 1.12} viewBox="0 0 120 134" strokeWidth="3.6">
     <path d="M47 103l-1 24-10 1M73 103l2 24 11-1" strokeWidth="5" />
     <path d={mood === 'think' ? 'M103 72q12 13-13 13' : mood === 'happy' ? 'M101 48l13-19' : 'M14 71Q5 80 10 93'} strokeWidth="5" />
     <path className="wave" d={mood === 'happy' ? 'M19 50L7 30' : mood === 'think' ? 'M15 74Q5 83 11 95' : 'M103 54l12-21'} strokeWidth="5" />
@@ -19,6 +19,28 @@ export function Penny({ mood = 'hi', size = 120 }) {
     {mood === 'think' && <path d="M39 37l11-3M70 33l12 2" />}<path d={FACE[mood]} fill={mood === 'happy' ? K : 'none'} />
   </Ink>;
 }
+// The top of every page inside the app: blue sky, and Penny standing on the pavement.
+export const Head = ({ mood, children }) => <div className="head"><div><Penny mood={mood} size={150} /><div className="bubble">{children}</div></div></div>;
+
+const Cloud = ({ x, y, k = 1 }) => <g transform={`translate(${x} ${y}) scale(${k})`}>{P('M14 46q-14-1-13-14t16-12Q22 1 42 3t24 18q17-5 24 8t-5 17z', W)}{P('M26 34q7-6 14-1M58 32q6-5 12 0', 'none', { strokeWidth: 2 })}</g>;
+export const Balloon = () => <Ink className="balloon" viewBox="-34 0 290 336" strokeWidth="3">
+  <Cloud x={-32} y={196} k={0.8} /><Cloud x={172} y={34} k={0.86} />
+  <g className="float">{P('M84 214l-15 76M136 214l15 76')}<Penny size={84} x={67} y={219} />
+    {P('M110 8C50 8 14 52 14 102c0 46 46 86 70 112h52c24-26 70-66 70-112C206 52 170 8 110 8z', Y)}
+    {P('M110 8C66 28 42 110 84 214h14C76 148 84 40 110 8zM110 8c44 20 68 102 26 206h-14c22-66 14-174-12-206z', B)}
+    {P('M110 8C84 40 76 148 98 214h24c22-66 14-174-12-206z', W)}{P('M33 62q-7 18-4 38', 'none', { stroke: W, strokeWidth: 5 })}
+    {R(80, 210, 60, 10, K)}{P('M64 288h92l-7 42H71z', Y)}{R(60, 282, 100, 11, W)}{P('M69 308h82M88 294l4 36M110 294v36M132 294l-4 36', 'none', { strokeWidth: 2 })}</g>
+</Ink>;
+// Far-off buildings, paler than the shops so they sit behind them.
+export const Skyline = () => <svg className="skyline" viewBox="0 0 1600 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <path fill="#2b85a5" d="M0 240V150h60V96h70v44h44V70h20V44h8v26h42v90h66V110h80v-26h52v66h58V60l40-28 40 28v84h62v-38h84v60h50V82h22V58h40v24h20v78h72v-54h66V72h56v80h60v-50l48-26 48 26v54h46V92h74v60h60V50h12V22h8v28h44v106h88V104h60v136z" />
+  <path fill="#1b6682" d="M0 240v-58h92v-36h64v50h84v-70h58v44h96v-28h48v60h110v-82h16v-22h46v22h14v66h98v-34h72v50h86v-76h60v46h104v-30h50v58h92v-88h62v70h88v-44h68v52h86v-36h106v78z" />
+</svg>;
+export const Paper = () => <Ink className="paper" viewBox="0 0 250 150">
+  {P('M14 8h86v128l-11-8-11 8-10-8-11 8-11-8-10 8-11-8-11 8z', W)}{P('M28 28h34')}{each([46, 64, 82], (y, i) => <>{P(`M28 ${y}h${30 - i * 5}`)}{R(74, y - 6, 14, 10, i === 1 ? B : Y)}</>)}{P('M28 104h58', 'none', { strokeWidth: 4 })}
+  {P('M114 76h22m-9-9l9 9-9 9', 'none', { strokeWidth: 4 })}
+  {P('M156 136V70h78v66z', W)}{R(166, 88, 32, 28, L)}{R(206, 90, 20, 46, B)}<Awning x={150} y={58} w={90} c={Y} />{P('M146 136h98', 'none', { strokeWidth: 4 })}
+</Ink>;
 export const Says = ({ mood, children, size = 92 }) => <div className="says"><Penny mood={mood} size={size} /><div className="bubble">{children}</div></div>;
 
 const Awning = ({ x, y, w, c }) => { const n = Math.round(w / 13); const s = w / n; return each(Array.from({ length: n }), (_, i) => P(`M${x + i * s} ${y}h${s}l${(i + 1 - n / 2) * 0.9} 20h${-s - 0.9}z`, i % 2 ? W : c)); };
