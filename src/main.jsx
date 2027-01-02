@@ -7,6 +7,7 @@ import { connectBank, deleteStatement, disconnect, getAnalysis, getStatus, keepR
 import Account from './Account.jsx';
 import { AgentPage, AgentPanel, Desk, useAgent } from './Agent.jsx';
 import { Balloon, Head, Icon, Mark, Paper, Penny, Says, Skyline, Spot, Street } from './Friendly.jsx';
+import { GOALS } from '../shared/goals.js';
 import Technical, { Bars } from './Technical.jsx';
 import GrowthChart from './GrowthChart.jsx';
 import { Detective, ExchangeLab, PriceLab, Receipt, SliceLab, SpreadLab } from './Labs.jsx';
@@ -79,7 +80,7 @@ function App() {
       {tab === 'overview' && <Overview key={a.region + a.source} {...{ a, status, connect, leave, upload, forget, busy, go, setGame, toCoach, progress, me, tune, name, talk }} open={(id) => { go('learn'); setLesson(id); }} />}
       {tab === 'play' && <Play {...{ a, setGame, progress, me, name }} />}
       {tab === 'learn' && <Learn {...{ a, lesson, setLesson, progress, setGame, me, mark, name }} finish={(id) => save((p) => ({ lessons: { ...p.lessons, [id]: true } }))} />}
-      {tab === 'technical' && <Technical {...{ a, progress, name, toCoach, busy }} connect={region().provider === 'plaid' && status.plaid ? connect : null} goHome={() => go('overview')} />}
+      {tab === 'technical' && <Technical {...{ a, progress, name, toCoach, busy, me, tune, run }} connect={region().provider === 'plaid' && status.plaid ? connect : null} goHome={() => go('overview')} />}
       {tab === 'coach' && <AgentPage {...talk} />}
       {tab === 'account' && <Account key={status.user?.email || 'guest'} {...{ status, why, entered, left, leave, forget, busy, country }} signOut={() => act('Signing out', async () => { await signOut(); await left(); })} />}
     </main>
@@ -158,10 +159,11 @@ const LEVELS = ['I’m new to this', 'I know a bit', 'I’m fairly confident'];
 function Tune({ a, me, tune }) {
   const star = a.companies.find((c) => c.name === me.star); const ready = me.level != null && (star || !a.companies.length); const [open, setOpen] = useState(false);
   const set = (x) => { setOpen(true); tune(x); }; // stays open while choosing, closes by itself when saved answers arrive
-  if (ready && !open) return <section className="tune done"><Penny mood="happy" size={64} /><p><b>{star ? `Everything here is built around ${nick(star)}` : 'Your lessons are set'}</b>, {['starting from the beginning', 'with a deeper page in each lesson', 'with deeper pages and harder questions'][me.level ?? 0]}.</p><button className="btn ghost small" onClick={() => setOpen(true)}>Change</button></section>;
+  if (ready && !open) return <section className="tune done"><Penny mood="happy" size={64} /><p><b>{star ? `Everything here is built around ${nick(star)}` : 'Your lessons are set'}</b>, {['starting from the beginning', 'with a deeper page in each lesson', 'with deeper pages and harder questions'][me.level ?? 0]}.{me.goal && ` Your goal: ${GOALS[me.goal].toLowerCase().replace(/\bi\b/g, 'I')}.`}</p><button className="btn ghost small" onClick={() => setOpen(true)}>Change</button></section>;
   return <section className="tune"><Penny size={110} /><div><h2>Let me make this yours</h2>
     <h3>How much do you know about shares?</h3><div className="row">{LEVELS.map((t, i) => <button key={t} aria-pressed={me.level === i} className={`btn small ${me.level === i ? '' : 'ghost'}`} onClick={() => set({ level: i })}>{t}</button>)}</div>
     {a.companies.length > 0 && <><h3>Which company are you most curious about?</h3><div className="row">{a.companies.slice(0, 12).map((c) => <button key={c.name} aria-pressed={me.star === c.name} className={`btn small ${me.star === c.name ? '' : 'ghost'}`} onClick={() => set({ star: c.name })}>{nick(c)}</button>)}</div></>}
+    <h3>What do you want from this?</h3><div className="row">{Object.entries(GOALS).map(([id, t]) => <button key={id} aria-pressed={me.goal === id} className={`btn small ${me.goal === id ? '' : 'ghost'}`} onClick={() => set({ goal: id })}>{t}</button>)}</div>
     {ready && <button className="btn" onClick={() => setOpen(false)}>Build my lessons</button>}</div></section>;
 }
 

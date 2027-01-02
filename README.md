@@ -79,6 +79,11 @@ All game news, prices and company accounts are invented. Cost splits are rounded
 
 Every figure in one place: net worth and how it changed, a six month outlook, what stands out, goals, regular payments, cash, card debt, money in and out for each 30 days, spending by kind, a sortable table of the businesses someone pays, industry mix and key ratios. All of it is worked out in `shared/figures.js` and tested. What a source cannot tell us is shown as "Not known", never as zero. The 30 day totals are saved with the other rounded totals and are not sent to the AI.
 
+## What makes it personal
+
+- **Goal, level and favourite company:** picked by the learner, saved with their progress. The goal decides what Technical leads with (`ORDER` in `src/Technical.jsx`), Penny's plan and what the AI leans towards (`shared/goals.js`). The level decides whether a figure is explained in a sentence or as a formula.
+- **Facts about one person:** `facts` and `aimFor` in `shared/personal.js` use how often they visit, the usual weekday, changes in the last 30 days, and companies they both pay and own. Visits and weekdays stay on their own pages and are not sent to the AI.
+
 ## Banks and investments
 
 - A person can connect several banks or brokers (8 at most). Connecting the same one again replaces it, so nothing is counted twice.

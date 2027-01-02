@@ -165,16 +165,23 @@ export function findPlaces(rows, months, region, labels) {
   return [...by.values()].filter((e) => e.total > 0).map(({ total, ...e }) => ({ ...e, monthly: Math.max(1, Math.round(total / months)) })).sort((a, b) => b.monthly - a.monthly).slice(0, 150);
 }
 
-export function findCompanies(rows, months, region) {
+// The weekday most visits fall on, or null when there is no clear habit. 0 is Sunday.
+function habit(days) {
+  if (days.length < 6) return null; const n = Array(7).fill(0); for (const d of days) n[d] += 1; const top = Math.max(...n);
+  return top / days.length >= 0.4 && n.filter((x) => x === top).length === 1 ? n.indexOf(top) : null;
+}
+
+export function findCompanies(rows, months, region, now = Date.now()) {
   const by = new Map();
   for (const t of rows) {
     const c = t.amount > 0 && companyOf(t, region);
     if (!c) continue;
-    const e = by.get(c.name) || { name: c.name, ticker: c.ticker, type: c.type, note: c.note, total: 0, count: 0 };
-    e.total += t.amount; e.count += 1;
+    const e = by.get(c.name) || { name: c.name, ticker: c.ticker, type: c.type, note: c.note, total: 0, count: 0, recent: 0, times: 0, days: [] };
+    e.total += t.amount; e.count += 1; e.days.push(new Date(Date.parse(t.authorized_date) || t.time).getUTCDay());
+    if (now - t.time < 30 * 86400000) { e.recent += t.amount; e.times += 1; }
     by.set(c.name, e);
   }
-  return [...by.values()].map(({ total, count, ...e }) => ({ ...e, monthly: Math.max(1, Math.round(total / months)), visits: Math.max(1, Math.round(count / months)) })).sort((a, b) => b.monthly - a.monthly);
+  return [...by.values()].map(({ total, count, days, ...e }) => ({ ...e, recent: Math.round(e.recent), ...(count / months > 1.5 && habit(days) !== null && { day: habit(days) }), monthly: Math.max(1, Math.round(total / months)), visits: Math.max(1, Math.round(count / months)) })).sort((a, b) => b.monthly - a.monthly);
 }
 
 export const profitShare = (type) => TYPES[type].split.at(-1)[1];

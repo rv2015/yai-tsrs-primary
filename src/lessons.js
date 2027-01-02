@@ -1,5 +1,5 @@
 import { profitShare, TYPES } from '../shared/business.js';
-import { an, cast, kept, nick, owner } from '../shared/personal.js';
+import { an, cast, DAYS, kept, nick, owner } from '../shared/personal.js';
 import { local, money, region } from '../shared/region.js';
 
 const small = (n) => money(n, Math.abs(n) < 10 ? 2 : 0);
@@ -15,7 +15,7 @@ export function buildLessons(a, me = {}) {
   const L = nick(low); const H = nick(high); const pl = profitShare(low.type); const ph = profitShare(high.type);
   const [up, down] = [1, -1].map((s) => TYPES[P.type].events.find((e) => e[1] * s > 0));
   const cost = TYPES[D.type].split[0]; const big = groups[0]; const bigShare = Math.round((big.monthly / total) * 100);
-  const visits = star.visits > 1 ? ` in about ${star.visits} visits` : '';
+  const visits = star.visits > 1 ? ` in about ${star.visits} visits${Number.isInteger(star.day) ? `, most often on ${DAYS[star.day]}` : ''}` : '';
   const debt = !unknown.includes('debt') && a.cardDebt > 0 ? a.cardDebt : 0; const rate = parseInt(r.card, 10); const knowsCash = !unknown.includes('cash');
   const clear = debt && a.left > 0 ? Math.ceil(debt / a.left) : 0;
   return [
