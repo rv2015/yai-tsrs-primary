@@ -11,11 +11,11 @@ const W = 9.6; const STYLES = {
 };
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
-function person(r) {
+function person(r, coat) {
   const g = new THREE.Group(); const pick = (a) => a[Math.floor(r() * a.length)];
   const cloth = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 });
   const skin = new THREE.MeshStandardMaterial({ color: pick([0xf0c8a4, 0xd9a47a, 0xa8744c, 0x7a4d30, 0x523322]), roughness: 0.6 });
-  const top = cloth(pick([0x2d4a63, 0x8c3b33, 0xd8d2c4, 0x3c4a3a, 0x6b5a7a, 0xc89a3a, 0x33363a, 0x5c7f8f])); const legs = cloth(pick([0x2a3444, 0x3c3a38, 0x6d6353, 0x1f2226]));
+  const top = cloth(pick([0x2d4a63, 0x8c3b33, 0xd8d2c4, 0x3c4a3a, 0x6b5a7a, 0xc89a3a, 0x33363a, 0x5c7f8f])); if (coat) top.color.set(coat); const legs = cloth(pick([0x2a3444, 0x3c3a38, 0x6d6353, 0x1f2226]));
   const hair = cloth(pick([0x1c1410, 0x3b2616, 0x6e4b27, 0x9a8c7c, 0x111111])); const shoe = cloth(0x1b1a19);
   const add = (geo, m, x, y, z, to = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; to.add(o); return o; };
   add(new THREE.CapsuleGeometry(0.165, 0.36, 6, 14).scale(1.12, 1, 0.72), top, 0, 1.18, 0);
@@ -78,7 +78,7 @@ export class ShopGame {
     [[-15, 0x7a1f1a, 1], [13.5, 0xe2e2df, 1], [19.4, 0x207796, -1]].forEach(([x, c, d]) => { const car = makeCar(c); car.position.set(x, -0.14, 6.6); car.rotation.y = (d * Math.PI) / 2; scene.add(car); });
     this.passing = makeCar(0x30363a); this.passing.rotation.y = -Math.PI / 2; scene.add(this.passing); this.passX = -60;
 
-    this.people = Array.from({ length: 16 }, (_, i) => { const p = person(r); scene.add(p); return { p, i, state: 'walk', x: (r() - 0.5) * 44, z: 2.2 + r() * 2, dir: r() < 0.5 ? 1 : -1, v: 1.15 + r() * 0.5, t: r() * 9, wait: 0 }; });
+    this.people = Array.from({ length: 16 }, (_, i) => { const p = person(r, i === 0 && 0xf3af00); scene.add(p); return { p, i, state: 'walk', x: (r() - 0.5) * 44, z: 2.2 + r() * 2, dir: r() < 0.5 ? 1 : -1, v: 1.15 + r() * 0.5, t: r() * 9, wait: 0 }; });
     this.busy = 0.4; this.open = 1;
 
     this.view = new THREE.Vector3(-W / 2, 2.35, 0); this.cam = new THREE.Vector3(-W / 2 - 4.5, 3.1, 17); this.viewGoal = this.view.clone(); this.camGoal = this.cam.clone();
@@ -151,7 +151,7 @@ export class ShopGame {
       if (a.state === 'walk') {
         a.x += a.dir * a.v * dt; a.p.rotation.y = (a.dir * Math.PI) / 2;
         if (Math.abs(a.x) > 24) { a.dir *= -1; a.z = 2.2 + this.r() * 2; a.asked = null; }
-        if (Math.abs(a.x - door) < 0.25 && a.asked !== a.dir) { a.asked = a.dir; if (this.r() < this.busy) { a.state = 'in'; a.goal = [door - 1.2 - this.r() * 5, -2.4 - this.r() * 1.2]; a.step = 0; a.door = door; } }
+        if (Math.abs(a.x - door) < 0.25 && a.asked !== a.dir) { a.asked = a.dir; if (a.i === 0 || this.r() < this.busy) { a.state = 'in'; a.goal = [door - 1.2 - this.r() * 5, -2.4 - this.r() * 1.2]; a.step = 0; a.door = door; } }
       } else if (a.state === 'in' || a.state === 'out') {
         const path = [[a.door, 0.7], [a.door, -0.9], a.goal]; if (a.state === 'out') path.reverse().push([a.door, a.exit = a.exit || 2.2 + this.r() * 2]);
         to = path[a.step]; if (!to) { if (a.state === 'in') { a.state = 'wait'; a.wait = 3 + this.r() * 7; } else { a.state = 'walk'; a.exit = 0; a.dir = this.r() < 0.5 ? 1 : -1; a.asked = a.dir; } }
