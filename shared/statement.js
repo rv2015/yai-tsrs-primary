@@ -143,7 +143,7 @@ export function readStatement(text, regionId) {
 export const pack = (a) => ({
   region: a.region, months: a.months, count: a.count, income: a.income, saving: a.saving, cash: a.unknown.includes('cash') ? null : a.cash,
   categories: Object.fromEntries(a.categories.map((c) => [c.id, c.monthly])), companies: a.companies.map(({ name, monthly, visits }) => ({ name, monthly, visits })),
-  subscriptions: a.subscriptions,
+  subscriptions: a.subscriptions, flow: a.flow,
 });
 
 // The server rebuilds the results from that, trusting only numbers in range and names from our own list.
@@ -155,5 +155,6 @@ export function unpack(p) {
   const companies = named(p.companies, (k, c) => ({ name: k.name, ticker: k.ticker, type: k.type, note: k.note, monthly: whole(c.monthly), visits: Math.max(1, whole(c.visits, 1000)) })).filter((c) => !seen.has(c.name) && seen.add(c.name));
   const totals = Object.fromEntries(Object.keys(LABELS).map((id) => [id, whole(p.categories?.[id])]));
   const subscriptions = named(p.subscriptions, (k, c) => ({ name: k.name, monthly: Math.round(num(c.monthly) * 100) / 100 }));
-  return analyze({ source: 'statement', region: r.id, totals: { count, months: Math.max(1, num(p.months, 3)), income: whole(p.income), saving: whole(p.saving), cash: whole(p.cash), categories: totals, companies, subscriptions }, unknown: [...(Number.isFinite(p.cash) ? [] : ['cash']), 'debt'] });
+  const flow = (Array.isArray(p.flow) ? p.flow.slice(0, 3) : []).map((f) => ({ in: whole(f?.in), out: whole(f?.out) }));
+  return analyze({ source: 'statement', region: r.id, totals: { flow, count, months: Math.max(1, num(p.months, 3)), income: whole(p.income), saving: whole(p.saving), cash: whole(p.cash), categories: totals, companies, subscriptions }, unknown: [...(Number.isFinite(p.cash) ? [] : ['cash']), 'debt'] });
 }

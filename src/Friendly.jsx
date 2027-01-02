@@ -87,6 +87,7 @@ export const Mark = () => <Ink viewBox="0 0 40 40" width="36" height="36">{R(5, 
 
 const TABS = {
   overview: <path d="M4 10l1.500-6h13L20 10M5 10v10h14V10M3 10h18M14 20v-6h-4v6" />, learn: <path d="M12 6q-4-3-9-2v14q5-1 9 2 4-3 9-2V4q-5-1-9 2zm0 0v14" />,
+  technical: <path d="M4 4v16h16.500M8.500 16v-5M13 16V7M17.500 16v-7" />,
   check: <path d="M4 13q4 2 6 6Q13 9 21 5" />,
   play: <><path d="M4 8h16l1.500 10-4-2h-11l-4 2z" /><path d="M8 10.500v4M6 12.500h4M16.500 12.500h.01" /></>, coach: <><circle cx="12" cy="12" r="9" /><path d="M9 9.500v1.500M15 9.500v1.500M8.500 14.500q3.500 3 7 0" /></>,
 };
