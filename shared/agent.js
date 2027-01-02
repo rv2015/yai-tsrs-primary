@@ -1,4 +1,4 @@
-import { checks, companiesIn, TOOLS } from './agent-tools.js';
+import { checks, companiesIn, owns, TOOLS } from './agent-tools.js';
 import { profitShare, TYPES } from './business.js';
 import { kept, nick } from './personal.js';
 import { moneyIn, regionOf, wordsIn } from './region.js';
@@ -48,7 +48,7 @@ export async function runAgent(ask, a, progress, messages) {
 }
 
 // Words that point at each lesson.
-const ABOUT = [['price', /\b(price|news|fall|falls|fell|drop|rise|rises|move|moves|headline)/], ['market', /\b(exchange|broker|trade|trading|order|stock market)/], ['spread', /\b(index|fund|funds|diversif|spread|basket)/], ['read', /\b(report|research|investigat|accounts|growth and debt)/], ['basics', /\b(ready|debt|emergency|safe|first before|start investing|begin investing)/], ['business', /\b(profit|margin|cost|costs|make money|makes money|earn)/], ['share', /\b(share|shares|stock|stocks|own|owner|dividend|ipo)/]];
+const ABOUT = [['price', /\b(price|news|fall|falls|fell|drop|rise|rises|move|moves|headline)/], ['market', /\b(exchange|broker|trade|trading|order|stock market)/], ['spread', /\b(index|fund|funds|diversif|spread|basket)/], ['read', /\b(report|research|investigat|accounts|growth and debt)/], ['basics', /\b(basics|ready|debt|emergency|safe|first before|start investing|begin investing)/], ['business', /\b(profit|margin|cost|costs|make money|makes money|earn)/], ['share', /\b(share|shares|stock|stocks|own|owner|dividend|ipo)/]];
 const TELL = {
   share: 'A share is a small piece of a company. Own one and you own part of its future profit, and part of the risk. Buying things from a company does not make you an owner.',
   business: 'A business pays for supplies, staff and rent first. Whatever is left is profit, and that belongs to the owners. Busy shops can still keep very little.',
@@ -99,6 +99,10 @@ export function guide(a, progress, text, at) {
     use('ready_to_invest'); const list = checks(a); const bad = list.filter((c) => c[1] === false).map((c) => c[0].toLowerCase()); const gaps = list.some((c) => c[1] === null);
     return done(`${bad.length ? `I’d look at ${bad.join(' and ')} first.` : gaps ? 'What I can see looks steady, but check the parts I can’t see.' : 'The basics look steady.'} This is a common order, not personal advice. Shares can lose value, so only long-term money belongs there.`, 'Teach me about investing basics', 'Play Money Drive');
   }
+  if (/\b(portfolio|my (investments?|shares|stocks|funds|holdings)|(do|already) i? ?own|i own)\b/.test(q)) {
+    const m = use('my_investments'); if (m.error) return done('I can’t see any investments in your data. You may have some in another account.', 'Am I ready to invest?', 'What is an index fund?');
+    return done(`You own about ${m.all} in all, and ${m.part}% of it is in ${m.top.name}. ${m.both[0] ? `You are a customer and a part owner of ${m.both[0].name}. ` : ''}${m.top.kind === 'fund' ? 'A fund holds many companies, so one bad story matters less.' : 'The more that sits in one place, the more one story can move it.'} Values can go down as well as up.`, 'What is an index fund?', m.both[0] && `How does ${m.both[0].company} make money?`, 'Quiz me');
+  }
   if (found.length > 1 || (found[0] && /\b(compare|versus|vs|than)\b/.test(q))) {
     const pair = [found[0], found[1] || other(found[0])]; const c = use('compare', { first: nick(pair[0]), second: nick(pair[1]) });
     if (!c.error) { const [x, y] = [...pair].sort((m, n) => profitShare(n.type) - profitShare(m.type)); const [p, l] = [profitShare(x.type), profitShare(y.type)];
@@ -127,7 +131,9 @@ export function notices(a, progress) {
   if (n) list.push({ text: `${n === 1 ? 'One question is' : `${n} questions are`} waiting for another go.`, ask: 'Quiz me' });
   if (g && g[1].length > 1) list.push({ text: `${g[1].length} of your ${a.companies.length} companies are ${TYPES[g[0]].label.toLowerCase()}. One headline could move them all.`, ask: `What news would move ${nick(g[1][0])}?` });
   if (by.length > 1 && profitShare(by[0].type) > profitShare(by.at(-1).type)) list.push({ text: `From the same spending, a business like ${nick(by[0])} keeps ${Math.round(profitShare(by[0].type) / profitShare(by.at(-1).type))} times what one like ${nick(by.at(-1))} keeps.`, ask: `Compare ${nick(by[0])} and ${nick(by.at(-1))}` });
+  const own = owns(a); const all = own.reduce((n, h) => n + h.value, 0); const both = own.find((h) => h.company && a.companies.some((c) => c.name === h.company));
+  if (own.length) list.unshift({ text: both ? `You pay ${both.name} and own a piece of it too.` : `${Math.round((own[0].value / all) * 100)}% of what you own is in ${own[0].name}.`, ask: 'What do I already own?' });
   if (!a.unknown?.includes('debt') && a.cardDebt > 0) list.push({ text: `${$(a.cardDebt)} of card debt usually comes before investing.`, ask: 'Am I ready to invest?' });
   else if (a.left > 0) list.push({ text: `About ${$(a.left)} is left over in a usual month.`, ask: `What if I invest ${$(Math.max(1, Math.round(a.left / 4)))} a month for 20 years?` });
-  return list.slice(0, 3);
+  return list.slice(0, 4);
 }

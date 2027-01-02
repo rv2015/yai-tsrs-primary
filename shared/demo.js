@@ -15,6 +15,14 @@ const LIFE = {
     eat: ['Grab', 'Old Chang Kee', 14, 0.5], coffee: ['Starbucks', 7.5, 1], clothes: ['Uniqlo', 69, 12], online: ['Shopee', 54, 7], fee: 30, balances: [2650, 5400, 1320] },
 };
 
+// The American sample shopper also owns a little.
+const has = (id, value, cost) => ({ security_id: id, institution_value: value, cost_basis: cost, iso_currency_code: 'USD' });
+const OWNS = {
+  state: 'ok', holdings: [has('fund', 642, 560), has('nke', 118, 150), has('nflx', 96, 70), has('cash', 24, null)],
+  securities: [{ security_id: 'fund', name: 'Whole Market Index Fund', ticker_symbol: null, type: 'mutual fund' }, { security_id: 'nke', name: 'Nike', ticker_symbol: 'NKE', type: 'equity' }, { security_id: 'nflx', name: 'Netflix', ticker_symbol: 'NFLX', type: 'equity' }, { security_id: 'cash', name: 'US Dollar', type: 'cash', is_cash_equivalent: true }],
+  activity: [{ type: 'buy', subtype: 'buy', amount: 300 }, { type: 'sell', subtype: 'sell', amount: -45 }, { type: 'cash', subtype: 'dividend', amount: -9 }, { type: 'fee', subtype: 'account fee', amount: 2 }],
+};
+
 export function demoData(now = Date.now(), region = 'us') {
   const L = LIFE[region] || LIFE.us; const place = regionOf(region);
   const tx = [];
@@ -59,8 +67,10 @@ export function demoData(now = Date.now(), region = 'us') {
     accounts: [
       { name: 'Everyday Checking', type: 'depository', subtype: 'checking', balances: { current: L.balances[0] } },
       { name: 'Rainy Day Savings', type: 'depository', subtype: 'savings', balances: { current: L.balances[1] } },
+      ...(place.id === 'us' ? [{ name: 'Starter Investments', type: 'investment', subtype: 'brokerage', balances: { current: 880 } }] : []),
       { name: 'Blue Card', type: 'credit', subtype: 'credit card', balances: { current: L.balances[2] } },
     ],
     transactions: tx,
+    ...(place.id === 'us' && { investments: OWNS }),
   };
 }

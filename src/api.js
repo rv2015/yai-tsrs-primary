@@ -38,7 +38,7 @@ export async function keepRegion(id, signedIn) {
 
 // Reads the file here in the browser. Only when signed in, the totals and known company names are saved to the account.
 export async function openStatement(file, region, signedIn) {
-  if (file.size > 5e6) throw new Error('That file is too big. Please choose a CSV file with about three months of transactions.');
+  if (file.size > 5e6) throw new Error('That file is too big. Please choose a CSV file with up to a year of transactions.');
   const a = readStatement(await file.text(), region);
   return signedIn ? call('/api/statement', pack(a)) : a;
 }

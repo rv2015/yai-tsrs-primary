@@ -6,11 +6,13 @@ import { regionOf } from '../shared/region.js';
 import { pack, unpack } from '../shared/statement.js';
 import { askCoach } from './coach.js';
 import { coachReady, plaidReady } from './config.js';
-import { createLinkToken, exchange, fetchBankData, removeItem } from './plaid.js';
+import { bankOf, createLinkToken, exchange, fetchBankData, removeItem } from './plaid.js';
 import { open, seal } from './vault.js';
 
 const HOUR = 3600e3;
 const FRESH = 12 * HOUR;
+const MAX_BANKS = 8;
+const SHAPE = 2; // raise this when saved results gain new parts
 const UNUSED = 90 * 24 * HOUR;
 
 // One object per person: their bank connection, results and game progress. Nobody else's data is in here.
@@ -20,30 +22,40 @@ export class Person extends DurableObject {
   async read(key) { const box = this.kv.get(key); return box ? open(this.env.AUTH_SECRET, this.me, box) : null; }
   async write(key, value) { this.kv.put(key, await seal(this.env.AUTH_SECRET, this.me, value)); }
 
-  summary() { return { linked: Boolean(this.kv.get('token')), statement: this.kv.get('statementRegion') || null, region: this.kv.get('region') || null, progress: mergeProgress(this.kv.get('progress')) }; }
+  get linked() { return Boolean(this.kv.get('banks') || this.kv.get('token')); }
+  // Connections made before several banks were possible are kept under `token`.
+  async banks() { return this.kv.get('banks') ? this.read('banks') : this.kv.get('token') ? [{ token: await this.read('token'), old: true, at: 0 }] : []; }
+  async keepBanks(list) {
+    if (list.length) { await this.write('banks', list); this.kv.put('bankCount', list.length); } else { this.kv.delete('banks'); this.kv.delete('bankCount'); }
+    this.kv.delete('token'); this.kv.delete('analysis'); this.kv.put('bankChange', crypto.randomUUID());
+  }
+
+  summary() { return { linked: this.linked, banks: this.kv.get('bankCount') || (this.linked ? 1 : 0), statement: this.kv.get('statementRegion') || null, region: this.kv.get('region') || null, progress: mergeProgress(this.kv.get('progress')) }; }
 
   // Each country has its own source: a connected bank, a saved statement, or the sample shopper.
-  async analysis(region) {
-    const saved = this.kv.get('statementRegion'); const place = regionOf(region || this.kv.get('region') || (!this.kv.get('token') && saved) || 'us');
+  async analysis(region, quick = false) {
+    const saved = this.kv.get('statementRegion'); const place = regionOf(region || this.kv.get('region') || (!this.linked && saved) || 'us');
     if (place.provider === 'upload') {
       const mine = saved === place.id && unpack(await this.read('statement').catch(() => null));
       if (!mine) return analyze(demoData(Date.now(), place.id));
       await this.ctx.storage.setAlarm(Date.now() + UNUSED);
       return mine;
     }
-    return this.bankAnalysis();
+    return this.bankAnalysis(quick);
   }
 
-  async bankAnalysis() {
-    if (!this.kv.get('token')) return analyze(demoData());
+  // `quick` takes any saved result, so a chat never waits for the bank.
+  async bankAnalysis(quick) {
+    if (!this.linked) return analyze(demoData());
     await this.ctx.storage.setAlarm(Date.now() + UNUSED);
     const saved = await this.read('analysis').catch(() => null);
-    if (saved && Date.now() - saved.at < FRESH) return saved.a;
+    // Unfinished results are only kept for a moment, so the rest shows up as soon as Plaid has it.
+    if (saved?.shape === SHAPE && (quick || Date.now() - saved.at < (saved.a.waiting ? 2000 : FRESH))) return saved.a;
     try {
-      const token = await this.read('token');
-      const a = analyze(await fetchBankData(this.env, token));
-      // The bank may have been disconnected while Plaid was answering.
-      if (a.count && this.kv.get('token')) await this.write('analysis', { at: Date.now(), a });
+      const change = this.kv.get('bankChange'); const banks = await this.banks(); const { waiting, ...data } = await fetchBankData(this.env, banks);
+      const a = { ...analyze(data), ...(waiting && banks.some((b) => Date.now() - b.at < HOUR) && { waiting: true }) };
+      // A bank may have been added or disconnected while Plaid was answering.
+      if ((a.count || a.own.holdings.length || a.waiting) && this.linked && this.kv.get('bankChange') === change) await this.write('analysis', { shape: SHAPE, at: Date.now(), a });
       return a;
     } catch (e) {
       console.error(JSON.stringify({ plaid: e.code || e.message }));
@@ -65,13 +77,15 @@ export class Person extends DurableObject {
           return [200, { link_token: await createLinkToken(this.env, this.me) }];
         case '/api/plaid/exchange': {
           if (!plaidReady(this.env)) return [503, { error: 'Plaid keys are not set up on this server yet.' }];
+          if (this.kv.get('bankCount') >= MAX_BANKS) return [400, { error: 'That is the most banks one account can have. Disconnect them and start again.' }];
           if (typeof body.public_token !== 'string' || body.public_token.length > 200) return [400, { error: 'Missing public_token' }];
-          const token = await exchange(this.env, body.public_token);
-          const old = await this.read('token').catch(() => null);
-          await this.write('token', token);
-          this.kv.delete('analysis');
+          const token = await exchange(this.env, body.public_token); const id = (t) => bankOf(this.env, t).catch(() => null);
+          const bank = await id(token); const had = await Promise.all((await this.banks().catch(() => [])).map(async (b) => ({ ...b, bank: b.bank || await id(b.token) })));
+          // The same bank again, or one we can no longer identify, is replaced. A different one is added.
+          const keep = had.filter((b) => bank && b.bank && b.bank !== bank); const gone = had.filter((b) => !keep.includes(b));
+          await this.keepBanks([...keep, { token, bank, at: Date.now() }]);
           await this.ctx.storage.setAlarm(Date.now() + UNUSED);
-          if (old) await removeItem(this.env, old).catch((e) => console.error(JSON.stringify({ removeOldBank: e.code || e.message })));
+          for (const b of gone) await removeItem(this.env, b.token).catch((e) => console.error(JSON.stringify({ removeOldBank: e.code || e.message })));
           return [200, { ok: true }];
         }
         case '/api/region':
@@ -108,18 +122,19 @@ export class Person extends DurableObject {
     if (asked.length >= 60) return [429, { error: 'That is all the coach can answer today. Come back tomorrow.' }];
     if (asked.filter((t) => now - t < 60000).length >= 10) return [429, { error: 'Take a short break and ask again in a minute.' }];
     this.kv.put('asked', [...asked, now]);
-    return [200, await askCoach(this.env, await this.analysis(region), mergeProgress(this.kv.get('progress')), messages.map(({ role, content }) => ({ role, content })), at)];
+    return [200, await askCoach(this.env, await this.analysis(region, true), mergeProgress(this.kv.get('progress')), messages.map(({ role, content }) => ({ role, content })), at)];
   }
 
   async forgetBank() {
-    if (this.kv.get('token')) await removeItem(this.env, await this.read('token'));
-    this.kv.delete('token'); this.kv.delete('analysis');
+    // One at a time, so a failure half way leaves only the banks that are still connected.
+    for (let list = await this.banks(); list.length;) { await removeItem(this.env, list[0].token); list = list.slice(1); await this.keepBanks(list); }
+    this.kv.delete('analysis');
     if (!this.kv.get('statement')) await this.ctx.storage.deleteAlarm();
   }
 
   async forgetStatement() {
     this.kv.delete('statement'); this.kv.delete('statementRegion');
-    if (!this.kv.get('token')) await this.ctx.storage.deleteAlarm();
+    if (!this.linked) await this.ctx.storage.deleteAlarm();
   }
 
   // Runs before an account is deleted. False means Plaid could not end the bank link, so nothing was removed.
@@ -134,7 +149,7 @@ export class Person extends DurableObject {
     await this.forgetStatement();
     try { await this.forgetBank(); } catch (e) {
       if ((info?.retryCount || 0) < 5) throw e;
-      this.kv.delete('token'); this.kv.delete('analysis');
+      await this.keepBanks([]);
     }
   }
 }
