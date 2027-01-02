@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { aiSummary, analyze } from '../shared/analysis.js';
+import { analyze } from '../shared/analysis.js';
 import { demoData } from '../shared/demo.js';
 import { mergeProgress } from '../shared/progress.js';
 import { regionOf } from '../shared/region.js';
@@ -97,7 +97,7 @@ export class Person extends DurableObject {
     }
   }
 
-  async coach({ consent, messages, region }) {
+  async coach({ consent, messages, region, at }) {
     if (!coachReady(this.env)) return [503, { error: 'The AI coach is not set up on this server yet.' }];
     if (consent !== true) return [403, { error: 'Please agree to share totals with the AI first.' }];
     const ok = Array.isArray(messages) && messages.length && messages.length <= 12 && messages.at(-1)?.role === 'user' &&
@@ -108,7 +108,7 @@ export class Person extends DurableObject {
     if (asked.length >= 60) return [429, { error: 'That is all the coach can answer today. Come back tomorrow.' }];
     if (asked.filter((t) => now - t < 60000).length >= 10) return [429, { error: 'Take a short break and ask again in a minute.' }];
     this.kv.put('asked', [...asked, now]);
-    return [200, { answer: await askCoach(this.env, aiSummary(await this.analysis(region), this.kv.get('progress')), messages.map(({ role, content }) => ({ role, content }))) }];
+    return [200, await askCoach(this.env, await this.analysis(region), mergeProgress(this.kv.get('progress')), messages.map(({ role, content }) => ({ role, content })), at)];
   }
 
   async forgetBank() {

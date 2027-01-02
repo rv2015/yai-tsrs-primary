@@ -55,7 +55,7 @@ Until then people can sign up without confirming their address, and a forgotten 
 - Accounts use [Better Auth](https://better-auth.com). Passwords are hashed, sign-in tries are limited, and sessions last 14 days.
 - Each person has their own storage object. Plaid tokens and results are encrypted in it with AES-GCM. Raw transactions are never stored or sent to the browser.
 - A bank is disconnected when the person asks, deletes their account, or has not visited for 90 days.
-- The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, plus their level, favourite company, finished lessons and hard topics, only after they agree. It gets no names, email addresses, dates, accounts, other shops or single transactions.
+- The AI receives the learner's messages, rounded totals, and the well-known public companies they buy from with a monthly total each, plus their level, favourite company, finished lessons, hard topics, which games they played and the lesson on screen, only after they agree. It gets no names, email addresses, dates, accounts, other shops or single transactions.
 - Plaid access is read-only (the transactions product). The app cannot move money.
 - All sign-ins go through one storage object, which suits an early launch. Split it before expecting many sign-ins per second.
 
@@ -74,3 +74,15 @@ The statement is read in the browser by `shared/statement.js` and is never uploa
 Set up email, publish a privacy policy and terms, get Plaid production approval and a legal review of the financial content, and decide on an age limit or parental consent if children will use it.
 
 All game news, prices and company accounts are invented. Cost splits are rounded teaching examples. The company list in `shared/business.js` was written by hand, so check tickers and descriptions before launch.
+
+## Penny the agent
+
+Penny looks things up and acts through a fixed list of tools in `shared/agent-tools.js`: open up or compare companies, work out growth, check readiness, quiz, plan, open lessons and games, and change the lesson level or favourite company (with Undo). No tool can move money, trade or contact anyone.
+
+- `shared/agent.js` holds the loop. With AI, the model picks tools for up to four rounds and then answers. The server runs the tools on that person's own data, and the app only applies the two settings.
+- Without AI (guests, or no key) a built-in guide reads the request and uses the same tools. The page says it is not AI.
+- One question can use up to four AI calls. Each person can ask 60 questions a day.
+
+## Addresses
+
+The app is the Worker `moneyscape`. `moneyscape.pages.dev` is a small Cloudflare Pages project, also named `moneyscape`, whose only file is a `_worker.js` that passes each visit to the Worker through a service binding named `APP`. New versions of the Worker show there at once, and it never needs deploying again.

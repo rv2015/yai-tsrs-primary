@@ -3,8 +3,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { pickTypes, profitShare, TYPES } from '../shared/business.js';
 import { shopFor, SHOPS } from '../shared/shop.js';
 import { createRoot } from 'react-dom/client';
-import { askCoach, builtInTip, connectBank, deleteStatement, disconnect, getAnalysis, getStatus, keepRegion, openStatement, PREVIEW, previewAI, savedRegion, saveProgress, signOut } from './api.js';
+import { connectBank, deleteStatement, disconnect, getAnalysis, getStatus, keepRegion, openStatement, PREVIEW, previewAI, savedRegion, saveProgress, signOut } from './api.js';
 import Account from './Account.jsx';
+import { AgentPage, AgentPanel, Desk, useAgent } from './Agent.jsx';
 import { Balloon, Head, Icon, Mark, Paper, Penny, Says, Skyline, Spot, Street } from './Friendly.jsx';
 import GrowthChart from './GrowthChart.jsx';
 import { Detective, ExchangeLab, PriceLab, Receipt, SliceLab, SpreadLab } from './Labs.jsx';
@@ -20,7 +21,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem('moneyscape-2'
 
 function App() {
   const [status, setStatus] = useState(null); const [a, setA] = useState(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
-  const [tab, setTab] = useState(/[?&](reset|error)=/.test(location.search) && !PREVIEW ? 'account' : 'overview'); const [game, setOpen] = useState(null); const [focus, setFocus] = useState(null); const setGame = (g, f = null) => { setFocus(f); setOpen(g); }; const [lesson, setLesson] = useState(null); const [ask, setAsk] = useState('');
+  const [tab, setTab] = useState(/[?&](reset|error)=/.test(location.search) && !PREVIEW ? 'account' : 'overview'); const [game, setOpen] = useState(null); const [focus, setFocus] = useState(null); const setGame = (g, f = null) => { setFocus(f); setOpen(g); }; const [lesson, setLesson] = useState(null); const [side, setSide] = useState(false);
   const [progress, setProgress] = useState(() => ({ ...EMPTY, ...load() }));
   const save = (p) => setProgress((old) => ({ ...old, ...p(old) }));
   const me = progress.me || {}; const tune = (x) => save((p) => ({ me: { ...p.me, ...x } }));
@@ -32,6 +33,7 @@ function App() {
     saveProgress(progress).then((all) => live && setProgress((now) => (JSON.stringify(all) === JSON.stringify(now) ? now : all))).catch(() => {});
     return () => { live = false; };
   }, [progress, who]);
+  const agent = useAgent({ a, status, progress, me, tune, at: tab === 'learn' ? lesson : null, who });
   const show = (d) => { setRegion(d.region); setA(d); }; // the page always shows one country's money
   const refresh = async () => { const s = await getStatus(); const d = await getAnalysis(savedRegion(s)); setStatus((old) => ({ ...s, ai: s.ai || Boolean(old?.ai) })); show(d); };
   const country = (id) => act('Moving your street', async () => { const d = await getAnalysis(id); await keepRegion(id, status.user); show(d); });
@@ -46,7 +48,11 @@ function App() {
   const go = (t) => { setTab(t); setLesson(null); setGame(null); scrollTo(0, 0); };
   const entered = async (id) => { if (id) await keepRegion(id, true).catch(() => {}); await refresh(); setWhy(''); go('overview'); };
   const left = async () => { await refresh(); setProgress(EMPTY); go('overview'); };
-  const toCoach = (q) => { setAsk(q); go('coach'); };
+  const toCoach = (q) => { setGame(null); setSide(true); agent.send(q); };
+  const mark = (id, ok) => { const had = me.missed || []; if (ok ? had.includes(id) : !had.includes(id)) tune({ missed: ok ? had.filter((x) => x !== id) : [...had, id] }); };
+  // Where Penny's buttons and plan steps lead.
+  const run = (id) => { const [kind, x] = id.split(':'); setSide(false); if (kind === 'game') setGame(x); else if (kind === 'setup') { go('overview'); setTimeout(() => document.querySelector('.tune')?.scrollIntoView({ block: 'center' }), 60); } else { go('learn'); setLesson(kind === 'review' ? 'review' : x); } };
+  const talk = { agent, a, status, progress, me, name, mark, run, signIn: status?.aiAvailable && !status.user ? () => { setSide(false); toAccount('Sign in to use Penny’s AI.'); } : null };
 
   if (!a) return <main className="wait" role="status">{error ? <><p>{error}</p><button className="btn" onClick={() => { setError(''); refresh().catch((e) => setError(e.message)); }}>Try again</button></> : <><Penny size={110} />Opening the shops on your street</>}</main>;
   if (game) { const G = GAMES[game]; return <Suspense fallback={<main className="wait"><Penny size={110} />Getting your game ready</main>}><G {...{ a, me, name }} focus={focus} onExit={() => setGame(null)} onAsk={toCoach} onDone={(v) => save((p) => ({ [game]: Math.max(p[game] || 0, Math.round(v)) }))} /></Suspense>; }
@@ -59,17 +65,18 @@ function App() {
       {error && <p className="alert" role="alert">{error}</p>}
       {a.notice && <p className="notice" role="status">{a.notice} {status.linked && <button className="link" disabled={!!busy} onClick={connect}>Reconnect my bank</button>}</p>}
       {busy && <p className="notice" role="status">{busy}</p>}
-      {tab === 'overview' && <Overview key={a.region + a.source} {...{ a, status, connect, leave, upload, forget, busy, go, setGame, toCoach, progress, me, tune, name }} open={(id) => { go('learn'); setLesson(id); }} />}
+      {tab === 'overview' && <Overview key={a.region + a.source} {...{ a, status, connect, leave, upload, forget, busy, go, setGame, toCoach, progress, me, tune, name, talk }} open={(id) => { go('learn'); setLesson(id); }} />}
       {tab === 'play' && <Play {...{ a, setGame, progress, me, name }} />}
-      {tab === 'learn' && <Learn {...{ a, lesson, setLesson, progress, setGame, me, tune, name }} finish={(id) => save((p) => ({ lessons: { ...p.lessons, [id]: true } }))} />}
-      {tab === 'coach' && <Coach {...{ a, status, ask, me, progress }} clear={() => setAsk('')} signIn={status.aiAvailable && !status.user ? () => toAccount('Sign in to use the AI coach.') : null} />}
+      {tab === 'learn' && <Learn {...{ a, lesson, setLesson, progress, setGame, me, mark, name }} finish={(id) => save((p) => ({ lessons: { ...p.lessons, [id]: true } }))} />}
+      {tab === 'coach' && <AgentPage {...talk} />}
       {tab === 'account' && <Account key={status.user?.email || 'guest'} {...{ status, why, entered, left, leave, forget, busy, country }} signOut={() => act('Signing out', async () => { await signOut(); await left(); })} />}
     </main>
+    {tab !== 'coach' && <AgentPanel {...talk} open={side} setOpen={setSide} inLesson={tab === 'learn' && Boolean(lesson)} />}
     <footer><div><Mark /><p>Moneyscape teaches how businesses and markets work. It is not financial advice and does not recommend any company. Investments can lose value.</p></div></footer>
   </>;
 }
 
-function Overview({ a, status, connect, leave, upload, forget, busy, go, open, setGame, toCoach, progress, me, tune, name }) {
+function Overview({ a, status, connect, leave, upload, forget, busy, go, open, setGame, toCoach, progress, me, tune, name, talk }) {
   const [pick, setPick] = useState(a.companies[0]?.name); const c = a.companies.find((x) => x.name === pick) || a.companies[0]; const t = c && TYPES[c.type];
   const kept = c ? (c.monthly * profitShare(c.type)) / 100 : 0; const inside = useRef(null); const mine = a.source !== 'demo'; const place = region(); const unknown = a.unknown || [];
   const choose = (n) => { setPick(n); const box = inside.current?.getBoundingClientRect(); if (box && box.top > innerHeight * 0.6) inside.current.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
@@ -79,6 +86,7 @@ function Overview({ a, status, connect, leave, upload, forget, busy, go, open, s
       <p>{c ? <>Tap one to see how it makes money and why its shares go up or down.{!mine && ` These come from a sample shopper in ${place.id === 'us' ? 'the United States' : place.name}.`}</> : 'We found no big public companies in this data yet. The lessons and games still work with everyday examples.'}</p>
       <button className="btn" onClick={() => (next ? open(next.id) : go('play'))}>{next ? (n ? 'Continue learning' : 'Start my first lesson') : 'Play a game'}</button></div><Balloon /></div><Skyline />
       {c && <Street shops={a.companies} pick={c.name} onPick={choose} money={usd} />}</section>
+    <Desk {...talk} send={toCoach} />
     {c && <section className="inside" ref={inside}><div><header><div><h2>{c.name}</h2><p className="fine">{t.label}. Stock symbol {c.ticker} when last checked.</p></div></header>
       <p>{local(t.how)} {c.note}</p>
       <p className="you"><b>{usd(kept, kept < 10 ? 2 : 0)}</b><span>is roughly the profit a business like this keeps from {usd(c.monthly)} a month. Customers pay for things. Owners share the profit, and the risk.</span></p>
@@ -148,10 +156,9 @@ function Play({ a, setGame, progress, me, name }) {
 // The same road as the street, winding past every stop.
 const Road = ({ cls, xs }) => { const d = xs.map((x, i) => (i ? `C${xs[i - 1]} ${i * 10},${x} ${i * 10 - 5},${x} ${i * 10 + 5}` : `M${x} 5`)).join(''); return <svg className={`road ${cls}`} viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden="true"><path d={d} /><path d={d} /></svg>; };
 
-function Learn({ a, lesson, setLesson, progress, finish, setGame, me, tune, name }) {
+function Learn({ a, lesson, setLesson, progress, finish, setGame, me, mark, name }) {
   const all = useMemo(() => buildLessons(a, me), [a, me.level, me.star]); const again = buildReview(a, me); const [review] = useState({}); // eslint-disable-line
   if (lesson === 'review' && !review.now) review.now = again; if (lesson !== 'review') review.now = null;
-  const mark = (id, ok) => { const had = me.missed || []; if (ok ? had.includes(id) : !had.includes(id)) tune({ missed: ok ? had.filter((x) => x !== id) : [...had, id] }); };
   const l = lesson === 'review' ? review.now : all.find((x) => x.id === lesson); const n = all.filter((x) => progress.lessons[x.id]).length; const now = all.find((x) => !progress.lessons[x.id]);
   if (l) return <Lesson key={l.id} {...{ l, a, me, name, setGame, mark }} back={() => setLesson(null)} done={() => l.id !== 'review' && finish(l.id)} next={l.id === 'review' ? now : all[all.indexOf(l) + 1]} open={(id) => { setLesson(id); scrollTo(0, 0); }} />;
   return <div className="learn"><Head mood={n === all.length ? 'happy' : 'hi'}><h1>{n === all.length ? `You did it${name && `, ${name}`}!` : n ? `Nice work${name && `, ${name}`}, keep going` : 'Your path to the stock market'}</h1><p>{n === all.length ? 'Every lesson is done. Replay any of them, or try a game.' : `Seven short lessons, ${a.companies.length ? `written around ${nick(cast(a, me).star)} and the other companies ${a.source === 'demo' ? 'our sample shopper pays' : 'you pay'}` : 'with something to try in each'}. ${n ? `${n} done, ${all.length - n} to go.` : 'Follow the path or jump to any stop.'}`}</p></Head>
@@ -186,27 +193,6 @@ function Lesson({ l, a, me, name, mark, back, done, next, open, setGame }) {
     </div>
     {kind !== 'end' && <div className="steps">{step > 0 ? <button className="btn ghost" onClick={() => setStep(step - 1)}>Back</button> : <span />}<button className="btn" disabled={kind === 'quiz' && !right} onClick={() => setStep(step + 1)}>{kind === 'quiz' && !right ? 'Pick the right answer' : 'Next'}</button></div>}
   </article>;
-}
-
-function Coach({ a, status, ask, clear, signIn, me, progress }) {
-  const [log, setLog] = useState([]); const [text, setText] = useState(ask); const [consent, setConsent] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const end = useRef(null); const { star, low, high, real } = cast(a, me); const hard = buildReview(a, me)?.quiz[0];
-  const ideas = [real ? `How does ${nick(star)} make money?` : 'How does a supermarket make money?', hard ? `Can you explain this again? ${hard[0]}` : real ? `Why does a business like ${nick(high)} keep more of each sale than one like ${nick(low)}?` : 'Why can a share fall after good news?', me.level === 2 ? `What would you look at first in ${real ? `${nick(star)}’s` : 'a company’s'} yearly report?` : 'What is an index fund?'];
-  useEffect(() => { clear(); }, []); // eslint-disable-line
-  useEffect(() => { if (log.length) end.current?.scrollIntoView({ block: 'nearest' }); }, [log, busy]);
-  const send = async (q) => {
-    q = q.trim(); if (!q || busy) return;
-    const msgs = [...log, { role: 'user', content: q }]; setLog(msgs); setText(''); setErr(''); setBusy(true);
-    try { const answer = status.ai ? await askCoach(a, msgs.slice(-9).map(({ role, content }) => ({ role, content })), progress) : builtInTip(q, a); setLog([...msgs, { role: 'assistant', content: answer }]); }
-    catch (e) { setErr(e.message); setLog(log); setText(q); } finally { setBusy(false); }
-  };
-  if (status.ai && !consent) return <section className="consent"><Head><h1>Hi, I’m Penny</h1><p>I’m an AI coach. Ask me anything about businesses, shares and markets.</p></Head><h2>What I get to see</h2><p>To answer with your numbers in mind, the app sends an AI service:</p>
-    <ul><li>Your messages</li><li>The well-known companies you buy from, with a monthly total for each</li><li>Rounded monthly totals, such as income and card debt</li><li>Your level, favourite company, finished lessons and the topics you found hard</li></ul><p>It never sends your name, bank, account numbers, other shops or single transactions. Please leave those out of your messages too.</p><button className="btn" onClick={() => setConsent(true)}>I agree, let’s chat</button></section>;
-  return <section className="coach"><Head><h1>Ask Penny</h1><p>What would you like to know about businesses, shares and markets?</p></Head>{status.ai && <p className="fine">Penny is an AI and can be wrong. This is not financial advice.</p>}{!status.ai && <p className="notice">{signIn ? <>These are built-in tips. <button className="link" onClick={signIn}>Sign in to chat with the AI</button></> : 'The AI model is not connected here, so these are built-in tips based on your numbers.'}</p>}
-    <div className="log" aria-live="polite">{!log.length && <p><b>You could start with one of these.</b></p>}{log.map((m, i) => (m.role === 'user' ? <p key={i} className="user">{m.content}</p> : <div key={i} className="says"><Penny size={52} /><p className="bubble assistant">{m.content}</p></div>))}{busy && <div className="says"><Penny mood="think" size={52} /><p className="bubble">Thinking</p></div>}<span ref={end} /></div>
-    {!log.length && <div className="row">{ideas.map((q) => <button key={q} className="btn ghost small" onClick={() => send(q)}>{q}</button>)}</div>}
-    {err && <p className="alert" role="alert">{err}</p>}
-    <form onSubmit={(e) => { e.preventDefault(); send(text); }}><input aria-label="Your question" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Penny a question" /><button className="btn" disabled={busy || !text.trim()}>Ask</button></form></section>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
