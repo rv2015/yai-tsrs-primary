@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aiSummary, analyze } from '../shared/analysis.js';
 import { demoData } from '../shared/demo.js';
-import { figures } from '../shared/figures.js';
+import { guide } from '../shared/agent.js';
+import { figures, signals } from '../shared/figures.js';
 import { pack, unpack } from '../shared/statement.js';
 
 const now = Date.parse('2026-12-31'); const DAY = 86400000;
@@ -35,4 +36,19 @@ test('a saved statement keeps its periods and ignores bad ones', () => {
   assert.deepEqual(unpack({ ...pack(a), flow: [{ in: -5, out: 'x' }, null, { in: 1e20 }, ...Array(20).fill({})] }).flow.slice(0, 3), [{ in: 0, out: 0 }, { in: 0, out: 0 }, { in: 1e11, out: 0 }]);
   assert.equal(unpack({ ...pack(a), flow: Array(40).fill({}) }).flow.length, 12);
   assert.deepEqual(unpack({ ...pack(a), flow: 'no' }).flow, []);
+});
+
+test('net worth over time, insights and regular payments come from real numbers', () => {
+  for (const r of ['us', 'in', 'sg']) {
+    const a = analyze(demoData(now, r), now); const f = figures(a, now); const p = f.path;
+    assert.equal(p.now, f.net); assert.equal(p.months, 3); assert.equal(p.first, f.net - a.flow.reduce((n, x) => n + x.in - x.out, 0)); assert.equal(p.later, f.net + a.left * 6);
+    near(f.cashPart + f.investedPart, 100); assert.equal(f.recentTotal, a.categories.reduce((n, c) => n + c.recent, 0)); near(f.recentTotal, a.flow.at(-1).out, 8);
+    assert.ok(f.bills.length >= 5); assert.ok(f.bills.every((b) => b.due >= now - DAY && b.due < now + 32 * DAY), JSON.stringify(f.bills));
+    for (const s of signals(a, f, (n) => `$${n}`)) { assert.doesNotMatch(JSON.stringify(s), /undefined|NaN|null|—/); assert.doesNotMatch(guide(a, {}, s.ask).answer, /didn’t catch/); }
+    assert.doesNotMatch(JSON.stringify(aiSummary(a)), /Apartments|Residency|Room Rent/);
+  }
+  const a = analyze(demoData(now, 'in'), now); const s = unpack(pack({ ...a, unknown: ['debt'] })); const f = figures(s, now + 100 * DAY);
+  assert.equal(f.net, null); assert.equal(f.path.kind, 'Cash'); assert.equal(f.leverage, null); assert.ok(f.recent.length); assert.ok(f.bills.length && f.bills.every((b) => b.due >= now + 99 * DAY)); assert.doesNotMatch(JSON.stringify(s.bills), /Residency/);
+  const bare = figures({ ...a, bills: undefined, flow: undefined, categories: a.categories.map(({ id, label, monthly }) => ({ id, label, monthly })) }, now); assert.equal(bare.path, null); assert.equal(bare.recent, null); assert.deepEqual(bare.bills, []);
+  assert.equal(figures(analyze({ accounts: [], transactions: [] }, now), now).cashPart, null);
 });

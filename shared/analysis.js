@@ -42,10 +42,11 @@ export function classify(t) {
 
 // Same merchant, similar amount, roughly monthly.
 // One that stopped a while ago no longer counts.
-export function findSubscriptions(rows, now = Date.now()) {
+const SUBS = ['fun', 'personal', 'other', 'shopping'];
+export function findSubscriptions(rows, now = Date.now(), cats = SUBS) {
   const by = new Map();
   for (const t of rows) {
-    if (!['fun', 'personal', 'other', 'shopping'].includes(t.cat) || t.amount <= 0) continue;
+    if (!cats.includes(t.cat) || t.amount <= 0) continue;
     const k = t.merchant_name || t.name;
     by.set(k, [...(by.get(k) || []), t]);
   }
@@ -57,7 +58,7 @@ export function findSubscriptions(rows, now = Date.now()) {
     const mean = sum(list, (t) => t.amount) / list.length;
     const steady = list.every((t) => Math.abs(t.amount - mean) <= mean * 0.1);
     const monthly = list.every((t, i) => !i || (t.time - list[i - 1].time) / DAY >= 25 && (t.time - list[i - 1].time) / DAY <= 36);
-    if (steady && monthly) out.push({ name, monthly: Math.round(mean * 100) / 100 });
+    if (steady && monthly) out.push({ name, monthly: Math.round(mean * 100) / 100, next: new Date(list.at(-1).time + 30.4 * DAY).toISOString().slice(0, 10) });
   }
   return out.sort((a, b) => b.monthly - a.monthly);
 }
@@ -74,10 +75,12 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
   const months = totals?.months || Math.max(1, Math.min(YEAR, (Math.floor((now - oldest) / DAY) + 1) / MONTH));
 
   const monthlyOf = (c) => (totals ? { ...totals.categories, income: -totals.income, saving: totals.saving }[c] || 0 : sum(rows.filter((t) => t.cat === c), (t) => t.amount) / months);
+  // How many payments of each kind, and how much in the last 30 days.
+  const countOf = (id) => { if (totals) return totals.detail?.[id] || {}; const list = rows.filter((t) => t.cat === id); return { count: list.filter((t) => t.amount > 0).length, recent: r0(Math.max(0, sum(list.filter((t) => now - t.time < MONTH * DAY), (t) => t.amount))) }; };
   const income = Math.max(0, -monthlyOf('income'));
   const saving = Math.max(0, monthlyOf('saving'));
   const categories = Object.keys(LABELS)
-    .map((id) => ({ id, label: LABELS[id], group: GROUP[id], monthly: r0(Math.max(0, monthlyOf(id))) }))
+    .map((id) => ({ id, label: LABELS[id], group: GROUP[id], monthly: r0(Math.max(0, monthlyOf(id))), ...countOf(id) }))
     .filter((c) => c.monthly > 0)
     .sort((a, b) => b.monthly - a.monthly);
   const of = (id) => categories.find((c) => c.id === id)?.monthly || 0;
@@ -93,6 +96,7 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
   const left = r0(income - spending);
   const runway = needs > 0 ? cash / needs : 0;
   const subscriptions = totals?.subscriptions || findSubscriptions(rows, now);
+  const bills = totals ? totals.bills || [] : findSubscriptions(rows, now, [...SUBS, 'housing', 'debt', 'transport', 'health', 'fees']);
   const subsTotal = sum(subscriptions, (s) => s.monthly);
 
   // Money in and out for each full 30 days, oldest first. Bank days are whole days, so the edge gets a little slack.
@@ -119,7 +123,7 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
     source, region: place.id, unknown, months: Math.round(months * 10) / 10, count: totals?.count || rows.length,
     income: r0(income), spending, needs, wants, left, saving: r0(saving),
     cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested || held),
-    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights, flow,
+    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights, flow, bills, accounts: totals ? 1 : accounts.length,
     places: totals ? [] : findPlaces(rows, months, place.id, LABELS), own,
   };
 }
