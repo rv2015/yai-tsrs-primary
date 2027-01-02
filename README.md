@@ -75,6 +75,10 @@ Set up email, publish a privacy policy and terms, get Plaid production approval 
 
 All game news, prices and company accounts are invented. Cost splits are rounded teaching examples. The company list in `shared/business.js` was written by hand, so check tickers and descriptions before launch.
 
+## The Technical tab
+
+Every figure in one place: net worth, cash, card debt, money in and out for each 30 days, spending by kind, a sortable table of the businesses someone pays, industry mix and key ratios. All of it is worked out in `shared/figures.js` and tested. What a source cannot tell us is shown as "Not known", never as zero. The 30 day totals are saved with the other rounded totals and are not sent to the AI.
+
 ## Penny the agent
 
 Penny looks things up and acts through a fixed list of tools in `shared/agent-tools.js`: open up or compare companies, work out growth, check readiness, quiz, plan, open lessons and games, and change the lesson level or favourite company (with Undo). No tool can move money, trade or contact anyone.

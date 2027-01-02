@@ -7,6 +7,7 @@ import { connectBank, deleteStatement, disconnect, getAnalysis, getStatus, keepR
 import Account from './Account.jsx';
 import { AgentPage, AgentPanel, Desk, useAgent } from './Agent.jsx';
 import { Balloon, Head, Icon, Mark, Paper, Penny, Says, Skyline, Spot, Street } from './Friendly.jsx';
+import Technical from './Technical.jsx';
 import GrowthChart from './GrowthChart.jsx';
 import { Detective, ExchangeLab, PriceLab, Receipt, SliceLab, SpreadLab } from './Labs.jsx';
 import { buildLessons, buildReview } from './lessons.js';
@@ -57,7 +58,7 @@ function App() {
   if (!a) return <main className="wait" role="status">{error ? <><p>{error}</p><button className="btn" onClick={() => { setError(''); refresh().catch((e) => setError(e.message)); }}>Try again</button></> : <><Penny size={110} />Opening the shops on your street</>}</main>;
   if (game) { const G = GAMES[game]; return <Suspense fallback={<main className="wait"><Penny size={110} />Getting your game ready</main>}><G {...{ a, me, name }} focus={focus} onExit={() => setGame(null)} onAsk={toCoach} onDone={(v) => save((p) => ({ [game]: Math.max(p[game] || 0, Math.round(v)) }))} /></Suspense>; }
 
-  const tabs = [['overview', 'Home'], ['learn', 'Lessons'], ['play', 'Games'], ['coach', 'Ask Penny']];
+  const tabs = [['overview', 'Home'], ['learn', 'Lessons'], ['play', 'Games'], ['technical', 'Technical'], ['coach', 'Ask Penny']];
   return <>
     <header className="top"><button className="logo" onClick={() => go('overview')}><Mark />Moneyscape</button>
       <nav aria-label="Main">{tabs.map(([id, n]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={id} />{n}</button>)}</nav>{status.accounts && <button className="me" aria-current={tab === 'account' ? 'page' : undefined} onClick={() => toAccount()}>{status.user ? 'Account' : 'Sign in'}</button>}{PREVIEW && <claude-share className="share" />}</header>
@@ -68,6 +69,7 @@ function App() {
       {tab === 'overview' && <Overview key={a.region + a.source} {...{ a, status, connect, leave, upload, forget, busy, go, setGame, toCoach, progress, me, tune, name, talk }} open={(id) => { go('learn'); setLesson(id); }} />}
       {tab === 'play' && <Play {...{ a, setGame, progress, me, name }} />}
       {tab === 'learn' && <Learn {...{ a, lesson, setLesson, progress, setGame, me, mark, name }} finish={(id) => save((p) => ({ lessons: { ...p.lessons, [id]: true } }))} />}
+      {tab === 'technical' && <Technical {...{ a, progress, name, toCoach, busy }} connect={region().provider === 'plaid' && status.plaid ? connect : null} goHome={() => go('overview')} />}
       {tab === 'coach' && <AgentPage {...talk} />}
       {tab === 'account' && <Account key={status.user?.email || 'guest'} {...{ status, why, entered, left, leave, forget, busy, country }} signOut={() => act('Signing out', async () => { await signOut(); await left(); })} />}
     </main>

@@ -90,6 +90,12 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
   const subscriptions = totals?.subscriptions || findSubscriptions(rows);
   const subsTotal = sum(subscriptions, (s) => s.monthly);
 
+  // Money in and out for each full 30 days, oldest first. Bank days are whole days, so the edge gets a little slack.
+  const flow = totals ? totals.flow || [] : [2, 1, 0].filter((i) => rows.length && (!i || (now - oldest) / DAY >= (i + 1) * 30 - 3)).map((i) => {
+    const part = rows.filter((t) => { const d = Math.max(0, Math.floor((now - t.time) / DAY)); return d >= i * 30 && d < (i + 1) * 30; });
+    return { in: r0(Math.max(0, -sum(part.filter((t) => t.cat === 'income'), (t) => t.amount))), out: r0(Math.max(0, sum(part.filter((t) => GROUP[t.cat]), (t) => t.amount))) };
+  });
+
   const insights = [];
   if (cardDebt > 0 && of('fees') > 0)
     insights.push({ id: 'debt', title: 'Your cards are charging you', value: of('fees'), text: `You carry ${fmt(cardDebt)} on cards and pay about ${fmt(of('fees'))} a month in fees and interest. Paying that down is a certain saving, which no investment can promise.`, lesson: 'debt' });
@@ -108,7 +114,7 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
     source, region: place.id, unknown, months: Math.round(months * 10) / 10, count: totals?.count || rows.length,
     income: r0(income), spending, needs, wants, left, saving: r0(saving),
     cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested),
-    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights,
+    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights, flow,
   };
 }
 
