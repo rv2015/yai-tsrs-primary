@@ -136,14 +136,15 @@ export function readStatement(text, regionId) {
   const a = analyze({ source: 'statement', region: regionId, transactions: s.transactions, accounts: cash ? [{ type: 'depository', balances: { current: s.balance } }] : [], unknown: [...(cash ? [] : ['cash']), 'debt'] }, s.end);
   // Shop names we do not recognise stay out of the results.
   const known = new Set(a.companies.map((c) => c.name));
-  return { ...a, places: [], subscriptions: a.subscriptions.filter((x) => known.has(x.name)) };
+  return { ...a, places: [], bills: a.bills.filter((x) => known.has(x.name)), subscriptions: a.subscriptions.filter((x) => known.has(x.name)) };
 }
 
 // What a signed-in person's browser sends to keep: rounded totals and recognised company names.
 export const pack = (a) => ({
   region: a.region, months: a.months, count: a.count, income: a.income, saving: a.saving, cash: a.unknown.includes('cash') ? null : a.cash,
   categories: Object.fromEntries(a.categories.map((c) => [c.id, c.monthly])), companies: a.companies.map(({ name, monthly, visits }) => ({ name, monthly, visits })),
-  subscriptions: a.subscriptions, flow: a.flow,
+  subscriptions: a.subscriptions, flow: a.flow, bills: a.bills,
+  detail: Object.fromEntries(a.categories.map((c) => [c.id, [c.count, c.recent]])),
 });
 
 // The server rebuilds the results from that, trusting only numbers in range and names from our own list.
@@ -156,5 +157,7 @@ export function unpack(p) {
   const totals = Object.fromEntries(Object.keys(LABELS).map((id) => [id, whole(p.categories?.[id])]));
   const subscriptions = named(p.subscriptions, (k, c) => ({ name: k.name, monthly: Math.round(num(c.monthly) * 100) / 100 }));
   const flow = (Array.isArray(p.flow) ? p.flow.slice(0, 12) : []).map((f) => ({ in: whole(f?.in), out: whole(f?.out) }));
-  return analyze({ source: 'statement', region: r.id, totals: { flow, count, months: Math.max(1, num(p.months, 12)), income: whole(p.income), saving: whole(p.saving), cash: whole(p.cash), categories: totals, companies, subscriptions }, unknown: [...(Number.isFinite(p.cash) ? [] : ['cash']), 'debt'] });
+  const bills = named(p.bills, (k, c) => ({ name: k.name, monthly: Math.round(num(c.monthly) * 100) / 100, next: /^\d{4}-\d\d-\d\d$/.test(c.next) && Date.parse(c.next) ? c.next : null })).filter((b) => b.next);
+  const detail = Object.fromEntries(Object.keys(LABELS).filter((id) => Array.isArray(p.detail?.[id])).map((id) => [id, { count: whole(p.detail[id][0], 1e5), recent: whole(p.detail[id][1]) }]));
+  return analyze({ source: 'statement', region: r.id, totals: { bills, detail, flow, count, months: Math.max(1, num(p.months, 12)), income: whole(p.income), saving: whole(p.saving), cash: whole(p.cash), categories: totals, companies, subscriptions }, unknown: [...(Number.isFinite(p.cash) ? [] : ['cash']), 'debt'] });
 }

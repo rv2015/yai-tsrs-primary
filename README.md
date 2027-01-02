@@ -77,7 +77,7 @@ All game news, prices and company accounts are invented. Cost splits are rounded
 
 ## The Technical tab
 
-Every figure in one place: net worth, cash, card debt, money in and out for each 30 days, spending by kind, a sortable table of the businesses someone pays, industry mix and key ratios. All of it is worked out in `shared/figures.js` and tested. What a source cannot tell us is shown as "Not known", never as zero. The 30 day totals are saved with the other rounded totals and are not sent to the AI.
+Every figure in one place: net worth and how it changed, a six month outlook, what stands out, goals, regular payments, cash, card debt, money in and out for each 30 days, spending by kind, a sortable table of the businesses someone pays, industry mix and key ratios. All of it is worked out in `shared/figures.js` and tested. What a source cannot tell us is shown as "Not known", never as zero. The 30 day totals are saved with the other rounded totals and are not sent to the AI.
 
 ## Banks and investments
 
