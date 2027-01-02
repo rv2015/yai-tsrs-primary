@@ -67,7 +67,7 @@ export const COMPANIES = [
   C(/netflix/i, 'Netflix', 'NFLX', 'streaming', 'Earns mostly from subscriptions, with a cheaper plan that shows adverts.'),
   C(/spotify/i, 'Spotify', 'SPOT', 'streaming', 'Pays a large part of its income to music rights holders.'),
   C(/disney/i, 'Disney', 'DIS', 'streaming', 'Uses the same characters in films, streaming, shops and theme parks.'),
-  C(/uber/i, 'Uber', 'UBER', 'delivery', 'Uses one app and driver network for both rides and food.'),
+  C(/\buber/i, 'Uber', 'UBER', 'delivery', 'Uses one app and driver network for both rides and food.'),
   C(/doordash/i, 'DoorDash', 'DASH', 'delivery', 'Earns from restaurants, customer fees, memberships and adverts.'),
   C(/\blyft\b/i, 'Lyft', 'LYFT', 'delivery', 'Focuses on rides instead of food delivery.'),
   C(/planet fit/i, 'Planet Fitness', 'PLNT', 'fitness', 'Most gyms are run by franchise owners.'),
@@ -84,6 +84,25 @@ export const COMPANIES = [
 
 // Companies people meet in other countries. These are checked first, because a shop can belong to a local company there.
 const LOCAL = {
+  us: [
+    C(/\bkfc\b|pizza ?hut|taco bell/i, 'Yum! Brands (KFC, Pizza Hut)', 'YUM', 'restaurant', 'Owns the brands. Most of its restaurants are run by franchise owners who pay it fees.'),
+    C(/burger king|popeyes|tim hortons/i, 'Restaurant Brands (Burger King, Popeyes)', 'QSR', 'restaurant', 'Owns several brands and earns mostly from franchise owners.'),
+    C(/wendy['’]?s/i, 'Wendy’s', 'WEN', 'restaurant', 'Most restaurants are run by franchise owners.'),
+    C(/shake shack/i, 'Shake Shack', 'SHAK', 'restaurant', 'Runs many of its own restaurants and licenses others.'),
+    C(/olive garden|longhorn steak/i, 'Darden (Olive Garden, LongHorn)', 'DRI', 'restaurant', 'Runs several sit-down restaurant brands.'),
+    C(/dutch bros/i, 'Dutch Bros', 'BROS', 'cafe', 'Mostly sells drinks from drive-through stands.'),
+    C(/albertsons|safeway/i, 'Albertsons (Safeway)', 'ACI', 'grocery', 'A supermarket group with many store names.'),
+    C(/dollar general/i, 'Dollar General', 'DG', 'grocery', 'Runs many small, low-cost shops, often in smaller towns.'),
+    C(/instacart/i, 'Instacart', 'CART', 'delivery', 'Delivers groceries from other shops and sells adverts to brands.'),
+    C(/t\.?j\.? ?maxx|marshalls|homegoods/i, 'TJX (TJ Maxx, Marshalls)', 'TJX', 'clothing', 'Buys extra stock from brands and sells it at a discount.'),
+    C(/old navy|banana republic|athleta|\bgap\b/i, 'Gap (Old Navy, Gap)', 'GAP', 'clothing', 'Owns several clothing brands and sells them in its own shops.'),
+    C(/\betsy\b/i, 'Etsy', 'ETSY', 'online', 'Earns fees from small sellers instead of owning the goods.'),
+    C(/comcast|xfinity/i, 'Comcast (Xfinity)', 'CMCSA', 'telecom', 'Sells internet and also owns film and theme park businesses.'),
+    C(/american air/i, 'American Airlines', 'AAL', 'travel', 'Also earns from its loyalty programme and bank card partners.'),
+    C(/southwest air/i, 'Southwest Airlines', 'LUV', 'travel', 'Keeps running costs down by flying one family of planes.'),
+    C(/marriott/i, 'Marriott', 'MAR', 'travel', 'Earns fees from hotels that other people own.'),
+    C(/hilton/i, 'Hilton', 'HLT', 'travel', 'Earns fees from hotels that other people own.'),
+  ],
   in: [
     C(/domino['’]?s|dunkin/i, 'Jubilant FoodWorks (Domino’s India)', 'NSE: JUBLFOOD', 'restaurant', 'Runs Domino’s in India and pays the American brand for the right to use its name.'),
     C(/starbucks/i, 'Starbucks', 'SBUX', 'cafe', 'In India, its cafés are run together with Tata Consumer Products.'),
@@ -127,17 +146,35 @@ export const companiesFor = (region) => ALL[region] || COMPANIES;
 export const isCompany = (name) => [COMPANIES, ...Object.values(LOCAL)].some((l) => l.some((c) => c.name === name));
 export const matchCompany = (text, region) => companiesFor(region).find((c) => c.re.test(text));
 
+// The public company behind a payment, if we know it.
+export const companyOf = (t, region) => (['ignore', 'saving', 'income', 'fees', 'debt'].includes(t.cat) ? undefined
+  : companiesFor(region).find((x) => x.name === t.merchant_name) || matchCompany(`${t.merchant_name || ''} ${t.name || ''}`, region));
+
+// The kind of business behind a payment to a shop we do not know.
+const BY_DETAIL = [[/COFFEE/, 'cafe'], [/GROCERIES/, 'grocery'], [/^FOOD_AND_DRINK/, 'restaurant'], [/TAXIS/, 'delivery'], [/TV_AND_MOVIES|MUSIC/, 'streaming'], [/CLOTHING/, 'clothing'], [/ONLINE_MARKET/, 'online'], [/ELECTRONICS/, 'devices'], [/GYMS/, 'fitness'], [/INTERNET|TELEPHONE/, 'telecom'], [/^TRAVEL/, 'travel']];
+const kindOf = (t) => BY_DETAIL.find(([re]) => re.test(t.personal_finance_category?.detailed || ''))?.[1] || null;
+
+// Everyone else who was paid. With the companies, this accounts for all spending.
+export function findPlaces(rows, months, region, labels) {
+  const by = new Map();
+  for (const t of rows) {
+    if (!labels[t.cat] || (t.amount > 0 && companyOf(t, region))) continue;
+    const name = String(t.merchant_name || t.name || labels[t.cat]).trim().slice(0, 48); const e = by.get(name) || { name, label: labels[t.cat], type: kindOf(t), total: 0, count: 0 };
+    e.total += t.amount; e.count += t.amount > 0 ? 1 : 0; by.set(name, e);
+  }
+  return [...by.values()].filter((e) => e.total > 0).map(({ total, ...e }) => ({ ...e, monthly: Math.max(1, Math.round(total / months)) })).sort((a, b) => b.monthly - a.monthly).slice(0, 150);
+}
+
 export function findCompanies(rows, months, region) {
   const by = new Map();
   for (const t of rows) {
-    if (t.amount <= 0 || ['ignore', 'saving', 'income', 'fees', 'debt'].includes(t.cat)) continue;
-    const c = companiesFor(region).find((x) => x.name === t.merchant_name) || matchCompany(`${t.merchant_name || ''} ${t.name || ''}`, region);
+    const c = t.amount > 0 && companyOf(t, region);
     if (!c) continue;
     const e = by.get(c.name) || { name: c.name, ticker: c.ticker, type: c.type, note: c.note, total: 0, count: 0 };
     e.total += t.amount; e.count += 1;
     by.set(c.name, e);
   }
-  return [...by.values()].map(({ total, count, ...e }) => ({ ...e, monthly: Math.round(total / months), visits: Math.max(1, Math.round(count / months)) })).sort((a, b) => b.monthly - a.monthly);
+  return [...by.values()].map(({ total, count, ...e }) => ({ ...e, monthly: Math.max(1, Math.round(total / months)), visits: Math.max(1, Math.round(count / months)) })).sort((a, b) => b.monthly - a.monthly);
 }
 
 export const profitShare = (type) => TYPES[type].split.at(-1)[1];

@@ -136,7 +136,7 @@ export function readStatement(text, regionId) {
   const a = analyze({ source: 'statement', region: regionId, transactions: s.transactions, accounts: cash ? [{ type: 'depository', balances: { current: s.balance } }] : [], unknown: [...(cash ? [] : ['cash']), 'debt'] }, s.end);
   // Shop names we do not recognise stay out of the results.
   const known = new Set(a.companies.map((c) => c.name));
-  return { ...a, subscriptions: a.subscriptions.filter((x) => known.has(x.name)) };
+  return { ...a, places: [], subscriptions: a.subscriptions.filter((x) => known.has(x.name)) };
 }
 
 // What a signed-in person's browser sends to keep: rounded totals and recognised company names.
@@ -155,6 +155,6 @@ export function unpack(p) {
   const companies = named(p.companies, (k, c) => ({ name: k.name, ticker: k.ticker, type: k.type, note: k.note, monthly: whole(c.monthly), visits: Math.max(1, whole(c.visits, 1000)) })).filter((c) => !seen.has(c.name) && seen.add(c.name));
   const totals = Object.fromEntries(Object.keys(LABELS).map((id) => [id, whole(p.categories?.[id])]));
   const subscriptions = named(p.subscriptions, (k, c) => ({ name: k.name, monthly: Math.round(num(c.monthly) * 100) / 100 }));
-  const flow = (Array.isArray(p.flow) ? p.flow.slice(0, 3) : []).map((f) => ({ in: whole(f?.in), out: whole(f?.out) }));
-  return analyze({ source: 'statement', region: r.id, totals: { flow, count, months: Math.max(1, num(p.months, 3)), income: whole(p.income), saving: whole(p.saving), cash: whole(p.cash), categories: totals, companies, subscriptions }, unknown: [...(Number.isFinite(p.cash) ? [] : ['cash']), 'debt'] });
+  const flow = (Array.isArray(p.flow) ? p.flow.slice(0, 12) : []).map((f) => ({ in: whole(f?.in), out: whole(f?.out) }));
+  return analyze({ source: 'statement', region: r.id, totals: { flow, count, months: Math.max(1, num(p.months, 12)), income: whole(p.income), saving: whole(p.saving), cash: whole(p.cash), categories: totals, companies, subscriptions }, unknown: [...(Number.isFinite(p.cash) ? [] : ['cash']), 'debt'] });
 }

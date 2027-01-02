@@ -2,7 +2,7 @@
 
 Learn how businesses and the stock market work, starting from the companies behind your own spending.
 
-- **Companies:** finds the public companies in about three months of spending (a Plaid bank connection in the United States, a bank statement file in India and Singapore) and shows how each kind of business makes money.
+- **Companies:** finds the public companies in up to a year of spending (a Plaid bank connection in the United States, a bank statement file in India and Singapore) and shows how each kind of business makes money.
 - **Run the Business (3D):** run a shop, make a profit, sell shares in an IPO, then live with shareholders' expectations.
 - **Stock City (3D):** own the industries you buy from, predict how news moves their shares, and see why.
 - **Lessons (normal mode):** seven lessons with hands-on labs: shares, profit, share prices, a live order book, reading companies, diversification, and a short check before investing.
@@ -78,6 +78,14 @@ All game news, prices and company accounts are invented. Cost splits are rounded
 ## The Technical tab
 
 Every figure in one place: net worth, cash, card debt, money in and out for each 30 days, spending by kind, a sortable table of the businesses someone pays, industry mix and key ratios. All of it is worked out in `shared/figures.js` and tested. What a source cannot tell us is shown as "Not known", never as zero. The 30 day totals are saved with the other rounded totals and are not sent to the AI.
+
+## Banks and investments
+
+- A person can connect several banks or brokers (8 at most). Connecting the same one again replaces it, so nothing is counted twice.
+- New connections ask Plaid for a year of transactions, and for investments where the bank offers them. In Plaid production, Investments is billed for each connection that uses it.
+- Plaid sends a new bank's history in parts. Until it says it has finished, results are marked `waiting`, the page checks again every few seconds, and nothing partial is kept as the final answer.
+- Every payment is counted: companies we recognise, and every other shop by name on the person's own page. Names of other shops are stored encrypted with the results and never sent to the AI.
+- The AI gets rounded values of what someone owns, with names only for holdings that have a market symbol.
 
 ## Penny the agent
 

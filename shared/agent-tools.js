@@ -1,5 +1,6 @@
 // What Penny can do. Each tool reads the learner's own data or asks the app to do something, and nothing here can move money.
 // The AI chooses tools by name. The built-in guide in agent.js uses the same ones when there is no AI.
+import { KINDS } from './investments.js';
 import { TOPICS } from './analysis.js';
 import { profitShare, TYPES } from './business.js';
 import { grow } from './market.js';
@@ -34,6 +35,7 @@ export function checks(a) {
 }
 
 const names = '"a company they pay"';
+export const owns = (a) => a.own?.holdings || [];
 export const TOOLS = {
   my_companies: { with: '{}', what: 'Ranks the companies they pay by monthly spend, with the profit a typical business like it keeps.',
     run: (a) => {
@@ -56,6 +58,13 @@ export const TOOLS = {
       const $ = cash(a);
       return { step: `Compared ${pair.map(nick).join(' and ')}`, pair, card: { kind: 'bars', title: `Kept as profit from every ${$(100)} of sales`, rows: pair.map((c) => [nick(c), profitShare(c.type), $(profitShare(c.type)), true]), note: 'Typical for each kind of business, rounded. Not their real accounts.' },
         data: pair.map((c) => ({ company: nick(c), kind: TYPES[c.type].noun, keeps_of_every_100: profitShare(c.type), biggest_cost: TYPES[c.type].split[0][0], they_pay_a_month: $(c.monthly), typical_profit_from_that: $(kept(c), 2) })) };
+    } },
+  my_investments: { with: '{}', what: 'Shows the investments they already own, how much sits in each, and what they bought, sold and earned in the last year.',
+    run: (a) => {
+      const list = owns(a); const $ = cash(a); if (!list.length) return { error: 'No investments in their data. They may have some elsewhere.' };
+      const all = list.reduce((n, h) => n + h.value, 0); const top = list[0]; const part = Math.round((top.value / all) * 100); const both = list.filter((h) => h.company && a.companies.some((c) => c.name === h.company));
+      return { step: `Looked at the ${list.length} ${list.length === 1 ? 'thing' : 'things'} you own`, top, part, both, all: $(all), card: { kind: 'bars', title: 'What you own today', rows: list.slice(0, 7).map((h) => [h.name, h.value, $(h.value)]), note: 'Values come from your investment accounts and can be a day or more old.' },
+        data: { total: $(all), holdings: list.slice(0, 10).map((h) => ({ ...(h.ticker && { name: h.name, symbol: h.ticker }), kind: KINDS[h.kind], value: $(h.value), part_of_total: `${Math.round((h.value / all) * 100)}%` })), companies_they_both_pay_and_own: both.map((h) => h.name), last_year: a.own.moves && { bought: $(a.own.moves.bought), sold: $(a.own.moves.sold), dividends_and_interest: $(a.own.moves.earned), fees: $(a.own.moves.fees) } } };
     } },
   growth: { with: '{"monthly":number,"years":number}', what: 'Shows what putting in an amount every month could become at made-up yearly growth rates.',
     run: (a, x) => {

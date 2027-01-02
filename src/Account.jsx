@@ -26,7 +26,7 @@ export default function Account({ status, why, entered, left, leave, forget, bus
 
   if (status.user) return <section className="account"><Penny size={84} /><h1>Hi {status.user.name}!</h1><p className="lead">{status.user.email}</p>{tell}
     <div className="stack">{place}</div>
-    <h2>Your bank</h2>{status.linked ? <><p>Connected, read only. We disconnect it for you after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={leave}>Disconnect and delete bank data</button></> : <p>No bank is connected.</p>}
+    <h2>Your banks</h2>{status.linked ? <><p>{status.banks > 1 ? `${status.banks} connected` : 'Connected'}, read only. We disconnect it for you after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={leave}>{status.banks > 1 ? 'Disconnect all and delete bank data' : 'Disconnect and delete bank data'}</button></> : <p>No bank is connected.</p>}
     {status.statement && <><p>We also keep the totals from your bank statement, and delete them after 90 days without a visit.</p><button className="btn ghost" disabled={!!busy} onClick={forget}>Delete my statement results</button></>}
     <h2>Change password</h2><Form button="Change password" go={async (f, el) => { await changePassword(f['current-password'], f['new-password']); el.reset(); setNote('Your password is changed. Other devices were signed out.'); scrollTo(0, 0); }}>
       <Field label="Current password" type="password" name="current-password" autoComplete="current-password" /><Field label="New password" {...NEW} /></Form>

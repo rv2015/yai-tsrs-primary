@@ -1,8 +1,10 @@
-import { findCompanies, TYPES } from './business.js';
+import { findCompanies, findPlaces, TYPES } from './business.js';
+import { KINDS, readInvestments } from './investments.js';
 import { moneyIn, regionOf } from './region.js';
 
 const DAY = 86400000;
 const MONTH = 30;
+const YEAR = 12; // months
 const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
 const r0 = (n) => Math.round(n);
 
@@ -39,7 +41,8 @@ export function classify(t) {
 }
 
 // Same merchant, similar amount, roughly monthly.
-export function findSubscriptions(rows) {
+// One that stopped a while ago no longer counts.
+export function findSubscriptions(rows, now = Date.now()) {
   const by = new Map();
   for (const t of rows) {
     if (!['fun', 'personal', 'other', 'shopping'].includes(t.cat) || t.amount <= 0) continue;
@@ -50,6 +53,7 @@ export function findSubscriptions(rows) {
   for (const [name, list] of by) {
     if (list.length < 2) continue;
     list.sort((a, b) => a.time - b.time);
+    if (now - list.at(-1).time > 45 * DAY) continue;
     const mean = sum(list, (t) => t.amount) / list.length;
     const steady = list.every((t) => Math.abs(t.amount - mean) <= mean * 0.1);
     const monthly = list.every((t, i) => !i || (t.time - list[i - 1].time) / DAY >= 25 && (t.time - list[i - 1].time) / DAY <= 36);
@@ -60,14 +64,14 @@ export function findSubscriptions(rows) {
 
 // `totals` replaces the transactions when only monthly totals were kept, as with an uploaded statement.
 // `unknown` lists what the source cannot tell us, so the app does not show a made-up zero.
-export function analyze({ accounts = [], transactions = [], source, region, totals, unknown = [] }, now = Date.now()) {
+export function analyze({ accounts = [], transactions = [], source, region, totals, unknown = [], investments }, now = Date.now()) {
   const place = regionOf(region); const fmt = (n) => moneyIn(place, n);
   const rows = transactions
     .filter((t) => !t.pending)
     .map((t) => ({ ...t, time: Date.parse(t.date), cat: classify(t) }))
-    .filter((t) => now - t.time <= 91 * DAY);
+    .filter((t) => now - t.time <= 366 * DAY);
   const oldest = rows.length ? Math.min(...rows.map((t) => t.time)) : now;
-  const months = totals?.months || Math.max(1, Math.min(3, (Math.floor((now - oldest) / DAY) + 1) / MONTH));
+  const months = totals?.months || Math.max(1, Math.min(YEAR, (Math.floor((now - oldest) / DAY) + 1) / MONTH));
 
   const monthlyOf = (c) => (totals ? { ...totals.categories, income: -totals.income, saving: totals.saving }[c] || 0 : sum(rows.filter((t) => t.cat === c), (t) => t.amount) / months);
   const income = Math.max(0, -monthlyOf('income'));
@@ -84,14 +88,15 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
   const bal = (type) => sum(accounts.filter((a) => a.type === type), (a) => a.balances?.current || 0);
   const cash = totals ? totals.cash : bal('depository');
   const cardDebt = Math.max(0, bal('credit'));
-  const invested = bal('investment');
+  const invested = bal('investment') + bal('brokerage');
+  const own = readInvestments(investments, place.id); const held = sum(own.holdings, (h) => h.value);
   const left = r0(income - spending);
   const runway = needs > 0 ? cash / needs : 0;
-  const subscriptions = totals?.subscriptions || findSubscriptions(rows);
+  const subscriptions = totals?.subscriptions || findSubscriptions(rows, now);
   const subsTotal = sum(subscriptions, (s) => s.monthly);
 
   // Money in and out for each full 30 days, oldest first. Bank days are whole days, so the edge gets a little slack.
-  const flow = totals ? totals.flow || [] : [2, 1, 0].filter((i) => rows.length && (!i || (now - oldest) / DAY >= (i + 1) * 30 - 3)).map((i) => {
+  const flow = totals ? totals.flow || [] : Array.from({ length: YEAR }, (_, i) => YEAR - 1 - i).filter((i) => rows.length && (!i || (now - oldest) / DAY >= (i + 1) * 30 - 3)).map((i) => {
     const part = rows.filter((t) => { const d = Math.max(0, Math.floor((now - t.time) / DAY)); return d >= i * 30 && d < (i + 1) * 30; });
     return { in: r0(Math.max(0, -sum(part.filter((t) => t.cat === 'income'), (t) => t.amount))), out: r0(Math.max(0, sum(part.filter((t) => GROUP[t.cat]), (t) => t.amount))) };
   });
@@ -113,8 +118,9 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
   return {
     source, region: place.id, unknown, months: Math.round(months * 10) / 10, count: totals?.count || rows.length,
     income: r0(income), spending, needs, wants, left, saving: r0(saving),
-    cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested),
+    cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested || held),
     runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights, flow,
+    places: totals ? [] : findPlaces(rows, months, place.id, LABELS), own,
   };
 }
 
@@ -134,6 +140,8 @@ export function aiSummary(a, progress) {
     monthly_moved_to_savings: a.saving, cash: hide('cash', a.cash), credit_card_debt: hide('debt', a.cardDebt), invested: hide('debt', a.invested),
     months_of_needs_covered: hide('cash', a.runway), repeating_payments_count: a.subscriptions.length, repeating_payments_monthly: a.subsTotal,
     public_companies_they_buy_from: a.companies.map((c) => ({ name: c.name, kind: TYPES[c.type].label, monthly_spend: c.monthly })),
+    ...(a.own?.holdings.length && { investments_they_own: a.own.holdings.slice(0, 10).map((h) => ({ kind: KINDS[h.kind], ...(h.ticker && { name: h.name, symbol: h.ticker }), value: h.value })) }),
+    ...(a.own?.moves && { investments_last_year: { bought: a.own.moves.bought, sold: a.own.moves.sold, dividends_and_interest: a.own.moves.earned, fees: a.own.moves.fees } }),
     spending_by_category: Object.fromEntries(a.categories.map((c) => [c.label, c.monthly])),
   };
 }

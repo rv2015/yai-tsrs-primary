@@ -11,7 +11,9 @@ export const kept = (c) => (c.monthly * profitShare(c.type)) / 100;
 const EVERYDAY = [['cafe', 40], ['grocery', 300], ['streaming', 15], ['clothing', 60]];
 export function cast(a, me = {}) {
   const real = a.companies.length > 0;
-  const list = real ? [...a.companies] : EVERYDAY.map(([type, n]) => ({ name: an(TYPES[type].noun), type, monthly: n * region().scale, note: '' }));
+  // No company we know: use the kinds of business they pay, with their own amounts, then everyday ones.
+  const own = [...new Set((a.places || []).map((p) => p.type).filter(Boolean))].map((type) => [type, a.places.filter((p) => p.type === type).reduce((n, p) => n + p.monthly, 0) / region().scale]);
+  const list = real ? [...a.companies] : [...own, ...EVERYDAY.filter(([t]) => own.length < 2 && !own.some(([x]) => x === t))].map(([type, n]) => ({ name: an(TYPES[type].noun), type, monthly: n * region().scale, note: '' }));
   const star = list.find((c) => c.name === me.star) || list[0];
   const all = [star, ...list.filter((c) => c !== star)];
   // One company for each kind of business, the favourite first, so lessons meet as many as possible.

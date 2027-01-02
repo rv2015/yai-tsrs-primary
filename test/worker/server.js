@@ -3,26 +3,30 @@ import { evictAllDurableObjects, runDurableObjectAlarm, runInDurableObject } fro
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 const O = 'https://app.test'; const PW = 'correct horse battery';
-const real = globalThis.fetch; let sent; let removed; let plaidFails; let aiSays = [];
+const real = globalThis.fetch; let sent; let removed; let plaidFails; let bank; let ready; let owns; let links = 0; let asked; let aiSays = [];
 beforeAll(() => {
   globalThis.fetch = async (url, opt) => { // fake Plaid and AI
     url = String(url); const body = JSON.parse(opt.body); const ok = (j, status = 200) => Response.json(j, { status });
     if (plaidFails && url.includes('plaid.com')) return ok({ error_code: plaidFails, error_message: 'x' }, 400);
-    if (url.endsWith('/link/token/create')) return ok({ link_token: 'link-1' });
-    if (url.endsWith('/public_token/exchange')) return ok({ access_token: 'access-SECRET' });
+    if (url.endsWith('/link/token/create')) { asked = body; return ok({ link_token: 'link-1' }); }
+    if (url.endsWith('/public_token/exchange')) return ok({ access_token: `access-SECRET${body.public_token === 'p' ? '' : ++links}` });
+    if (url.endsWith('/item/get')) return ok({ item: { institution_id: body.access_token === 'access-SECRET' ? 'ins_1' : bank } });
+    if (url.endsWith('/investments/holdings/get')) return owns === 'consent' ? ok({ error_code: 'ADDITIONAL_CONSENT_REQUIRED' }, 400) : ok({ holdings: [{ security_id: 's', institution_value: 500, cost_basis: 400, iso_currency_code: 'USD' }], securities: [{ security_id: 's', name: 'Apple Inc.', ticker_symbol: 'AAPL', type: 'equity' }] });
+    if (url.endsWith('/investments/transactions/get')) return ok({ total_investment_transactions: 2, investment_transactions: [body.options.offset ? { type: 'cash', subtype: 'dividend', amount: -5 } : { type: 'buy', subtype: 'buy', amount: 100 }] });
     if (url.endsWith('/transactions/sync')) {
+      if (ready === 'no') return ok({ added: [], modified: [], removed: [], next_cursor: '', has_more: false, transactions_update_status: 'NOT_READY' });
       const t = (id, amount) => ({ transaction_id: id, amount, date: new Date().toISOString().slice(0, 10), name: 'PrivateShop', personal_finance_category: { primary: 'TRAVEL', detailed: 'TRAVEL' } });
-      return ok(body.cursor ? { added: [t('c', 70)], modified: [t('b', 40)], removed: [{ transaction_id: 'a' }], next_cursor: '2', has_more: false, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE' }
+      return ok(body.cursor ? { added: [t('c', 70)], modified: [t('b', 40)], removed: [{ transaction_id: 'a' }], next_cursor: '2', has_more: false, transactions_update_status: ready === 'part' ? 'INITIAL_UPDATE_COMPLETE' : 'HISTORICAL_UPDATE_COMPLETE' }
         : { added: [t('a', 999), t('b', 30)], modified: [], removed: [], next_cursor: '1', has_more: true });
     }
-    if (url.endsWith('/accounts/get')) return ok({ accounts: [{ type: 'depository', name: 'My Acct', balances: { current: 10 } }] });
+    if (url.endsWith('/accounts/get')) return ok({ accounts: [{ type: 'depository', name: 'My Acct', balances: { current: 10 } }, ...(owns ? [{ type: 'investment', name: 'My Acct 2', balances: { current: 500 } }] : [])] });
     if (url.endsWith('/item/remove')) { removed.push(body.access_token); return ok({}); }
     if (url === 'https://ai.test/v1/chat/completions') { sent = opt.body; return ok({ choices: [{ message: { content: aiSays.shift() ?? 'Hello — there' } }] }); }
     throw new Error('unexpected ' + url);
   };
 });
 afterAll(() => { globalThis.fetch = real; });
-beforeEach(() => { removed = []; sent = ''; plaidFails = null; });
+beforeEach(() => { removed = []; sent = ''; plaidFails = null; bank = 'ins_2'; ready = 'yes'; owns = null; });
 
 let ip = 0;
 const call = async (path, { body, cookie, origin = O, from = `10.0.0.${++ip}`, type = 'application/json' } = {}) => {
@@ -66,13 +70,13 @@ test('bank data belongs to one account, is encrypted, and is never exposed', asy
   expect(await (await call('/api/plaid/exchange', { body: { public_token: 'p' }, cookie: a })).text()).not.toContain('SECRET');
   const text = await (await call('/api/analysis', { cookie: a })).text();
   expect(JSON.parse(text)).toMatchObject({ source: 'plaid', spending: 110 });
-  expect(text).not.toMatch(/SECRET|PrivateShop|My Acct/);
+  expect(text).not.toMatch(/SECRET|My Acct/); expect(text).toContain('PrivateShop'); // their own page lists every shop, and the AI never sees it
   expect((await (await call('/api/analysis', { cookie: b })).json()).source).toBe('demo');
   expect((await (await call('/api/analysis')).json()).source).toBe('demo');
   expect((await status(b)).linked).toBe(false);
   const id = await runInDurableObject(env.ACCOUNTS.getByName('main'), (_, ctx) => ctx.storage.sql.exec("select id from user where email='a@example.com'").one().id);
   await runInDurableObject(env.PERSON.getByName(id), (_, ctx) => {
-    for (const k of ['token', 'analysis']) expect(new TextDecoder().decode(ctx.storage.kv.get(k).data)).not.toMatch(/SECRET|plaid/);
+    for (const k of ['banks', 'analysis']) expect(new TextDecoder().decode(ctx.storage.kv.get(k).data)).not.toMatch(/SECRET|plaid|ins_/);
   });
 
   const q = { messages: [{ role: 'user', content: 'Hi' }] };
@@ -94,6 +98,41 @@ test('bank data belongs to one account, is encrypted, and is never exposed', asy
   expect(await runDurableObjectAlarm(env.PERSON.getByName(id))).toBe(true);
   expect(removed).toEqual(['access-SECRET']);
   expect((await status(a)).linked).toBe(false);
+});
+
+test('waits for everything the bank will send, and never keeps a part of it as the final answer', async () => {
+  const cookie = await join('slow@example.com'); const get = async () => (await call('/api/analysis', { cookie })).json(); ready = 'no';
+  const id = await runInDurableObject(env.ACCOUNTS.getByName('main'), (_, ctx) => ctx.storage.sql.exec("select id from user where email='slow@example.com'").one().id);
+  const later = (ms) => runInDurableObject(env.PERSON.getByName(id), async (p) => { const s = await p.read('analysis'); await p.write('analysis', { ...s, at: s.at - ms }); });
+  await call('/api/plaid/link-token', { body: {}, cookie }); expect(asked).toMatchObject({ products: ['transactions'], optional_products: ['investments'], transactions: { days_requested: 365 } });
+  await call('/api/plaid/exchange', { body: { public_token: 'p' }, cookie });
+  expect(await get()).toMatchObject({ source: 'plaid', count: 0, waiting: true });
+  ready = 'part'; await later(3000); expect(await get()).toMatchObject({ count: 2, waiting: true });
+  ready = 'yes'; await later(3000); const full = await get(); expect(full.count).toBe(2); expect(full.waiting).toBeUndefined();
+  // A bank that never finishes stops being "still coming" after an hour.
+  ready = 'part'; await runInDurableObject(env.PERSON.getByName(id), async (p) => { await p.write('banks', (await p.banks()).map((b) => ({ ...b, at: 0 }))); p.kv.delete('analysis'); });
+  expect((await get()).waiting).toBeUndefined();
+  // Results saved before investments existed are read again.
+  await runInDurableObject(env.PERSON.getByName(id), async (p) => p.write('analysis', { at: Date.now(), a: { old: true } })); expect((await get()).old).toBeUndefined();
+});
+
+test('reads investments and adds up several banks', async () => {
+  const cookie = await join('owner@example.com'); const get = async () => (await call('/api/analysis', { cookie })).json(); const add = (t) => call('/api/plaid/exchange', { body: { public_token: t }, cookie }); owns = 'yes';
+  await add('p'); const one = await get();
+  expect(one).toMatchObject({ invested: 500, spending: 110, own: { state: 'ok', holdings: [{ name: 'Apple Inc.', ticker: 'AAPL', kind: 'share', company: 'Apple', value: 500, cost: 400 }], moves: { bought: 100, earned: 5, count: 2 } } });
+  await call('/api/coach', { body: { consent: true, messages: [{ role: 'user', content: 'Hi' }] }, cookie }); expect(sent).toMatch(/AAPL/); expect(sent).not.toMatch(/PrivateShop|My Acct|ins_/);
+  await add('q'); expect(await status(cookie)).toMatchObject({ linked: true, banks: 2 }); expect(await get()).toMatchObject({ cash: 20, invested: 1000, spending: 220, own: { holdings: [{ value: 1000 }] } }); expect(removed).toEqual([]);
+  await add('p'); expect((await status(cookie)).banks).toBe(2); expect(removed).toEqual(['access-SECRET']); // the same bank is replaced, never doubled
+  owns = 'consent'; await add('p'); expect(await get()).toMatchObject({ spending: 220, own: { state: 'ask', holdings: [] } });
+  removed = []; expect((await call('/api/disconnect', { body: {}, cookie })).status).toBe(200); expect(removed.length).toBe(2); expect(await status(cookie)).toMatchObject({ linked: false, banks: 0 });
+});
+
+test('a bank connected before this version still works', async () => {
+  const cookie = await join('early@example.com'); const id = await runInDurableObject(env.ACCOUNTS.getByName('main'), (_, ctx) => ctx.storage.sql.exec("select id from user where email='early@example.com'").one().id);
+  await runInDurableObject(env.PERSON.getByName(id), (p) => p.write('token', 'access-SECRET'));
+  expect(await status(cookie)).toMatchObject({ linked: true, banks: 1 }); expect(await (await call('/api/analysis', { cookie })).json()).toMatchObject({ spending: 110, own: { state: 'ask' } });
+  await call('/api/plaid/exchange', { body: { public_token: 'p' }, cookie }); expect(removed).toEqual(['access-SECRET']); expect((await status(cookie)).banks).toBe(1);
+  await call('/api/disconnect', { body: {}, cookie }); expect((await status(cookie)).linked).toBe(false);
 });
 
 test('deleting an account ends the bank link and removes everything', async () => {

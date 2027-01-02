@@ -32,6 +32,7 @@ test('only full periods are compared, and unknowns stay unknown', () => {
 
 test('a saved statement keeps its periods and ignores bad ones', () => {
   const a = analyze(demoData(now, 'sg'), now); assert.deepEqual(unpack(pack(a)).flow, a.flow);
-  assert.deepEqual(unpack({ ...pack(a), flow: [{ in: -5, out: 'x' }, null, { in: 1e20 }, {}, {}] }).flow, [{ in: 0, out: 0 }, { in: 0, out: 0 }, { in: 1e11, out: 0 }]);
+  assert.deepEqual(unpack({ ...pack(a), flow: [{ in: -5, out: 'x' }, null, { in: 1e20 }, ...Array(20).fill({})] }).flow.slice(0, 3), [{ in: 0, out: 0 }, { in: 0, out: 0 }, { in: 1e11, out: 0 }]);
+  assert.equal(unpack({ ...pack(a), flow: Array(40).fill({}) }).flow.length, 12);
   assert.deepEqual(unpack({ ...pack(a), flow: 'no' }).flow, []);
 });

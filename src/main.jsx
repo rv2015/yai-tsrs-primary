@@ -7,7 +7,7 @@ import { connectBank, deleteStatement, disconnect, getAnalysis, getStatus, keepR
 import Account from './Account.jsx';
 import { AgentPage, AgentPanel, Desk, useAgent } from './Agent.jsx';
 import { Balloon, Head, Icon, Mark, Paper, Penny, Says, Skyline, Spot, Street } from './Friendly.jsx';
-import Technical from './Technical.jsx';
+import Technical, { Bars } from './Technical.jsx';
 import GrowthChart from './GrowthChart.jsx';
 import { Detective, ExchangeLab, PriceLab, Receipt, SliceLab, SpreadLab } from './Labs.jsx';
 import { buildLessons, buildReview } from './lessons.js';
@@ -45,6 +45,15 @@ function App() {
   const [why, setWhy] = useState('');
   const toAccount = (reason = '') => { setWhy(reason); go('account'); };
   const connect = () => (!status.user ? toAccount('Create a free account first, so your bank connection belongs only to you.') : act('Reading your bank data', async () => { if (await connectBank()) await refresh(); }));
+  // Plaid can take a minute or two to collect a new bank's history. Keep looking until it is all there.
+  const looks = useRef(0); const [tired, setTired] = useState(false); const away = Boolean(game || lesson);
+  useEffect(() => {
+    if (!a?.waiting) { looks.current = 0; setTired(false); return undefined; }
+    if (away || tired) return undefined; // never change a lesson or game while someone is in it
+    if (looks.current >= 24) { setTired(true); return undefined; }
+    let live = true; const t = setTimeout(() => { looks.current += 1; getAnalysis(region().id).then((d) => live && show(d), () => live && setA((x) => ({ ...x }))); }, Math.min(10000, 2500 + looks.current * 500));
+    return () => { live = false; clearTimeout(t); };
+  }, [a, away, tired]);
   const leave = () => act('Disconnecting', async () => { await disconnect(); await refresh(); });
   const go = (t) => { setTab(t); setLesson(null); setGame(null); scrollTo(0, 0); };
   const entered = async (id) => { if (id) await keepRegion(id, true).catch(() => {}); await refresh(); setWhy(''); go('overview'); };
@@ -65,6 +74,7 @@ function App() {
     <main>
       {error && <p className="alert" role="alert">{error}</p>}
       {a.notice && <p className="notice" role="status">{a.notice} {status.linked && <button className="link" disabled={!!busy} onClick={connect}>Reconnect my bank</button>}</p>}
+      {a.waiting && !busy && <p className="notice" role="status">{a.count ? `Your bank has sent ${a.count} transactions so far, and more are on the way. ` : 'Your bank is connected and is still sending your transactions. '}{tired ? <button className="link" onClick={() => { looks.current = 0; setTired(false); }}>Check again</button> : 'This page fills in by itself.'}</p>}
       {busy && <p className="notice" role="status">{busy}</p>}
       {tab === 'overview' && <Overview key={a.region + a.source} {...{ a, status, connect, leave, upload, forget, busy, go, setGame, toCoach, progress, me, tune, name, talk }} open={(id) => { go('learn'); setLesson(id); }} />}
       {tab === 'play' && <Play {...{ a, setGame, progress, me, name }} />}
@@ -85,7 +95,7 @@ function Overview({ a, status, connect, leave, upload, forget, busy, go, open, s
   const all = useMemo(() => buildLessons(a, me), [a, me.level, me.star]); const n = all.filter((l) => progress.lessons[l.id]).length; const next = all.find((l) => !progress.lessons[l.id]); // eslint-disable-line
   return <>
     <section className="hero"><div className="hero-top"><div><h1>{name ? `Hi ${name}! ` : ''}{c ? 'Peek inside the shops you use' : 'See how businesses really work'}</h1>
-      <p>{c ? <>Tap one to see how it makes money and why its shares go up or down.{!mine && ` These come from a sample shopper in ${place.id === 'us' ? 'the United States' : place.name}.`}</> : 'We found no big public companies in this data yet. The lessons and games still work with everyday examples.'}</p>
+      <p>{c ? <>Tap one to see how it makes money and why its shares go up or down.{!mine && ` These come from a sample shopper in ${place.id === 'us' ? 'the United States' : place.name}.`}</> : a.waiting ? 'Your transactions are on their way. This usually takes a minute or two, and the page fills in by itself.' : a.count ? `We went through all ${a.count} of your transactions. None were with the big public companies we know, so your lessons use the kinds of business you do pay.` : 'We found no transactions yet. The lessons and games still work with everyday examples.'}</p>
       <button className="btn" onClick={() => (next ? open(next.id) : go('play'))}>{next ? (n ? 'Continue learning' : 'Start my first lesson') : 'Play a game'}</button></div><Balloon /></div><Skyline />
       {c && <Street shops={a.companies} pick={c.name} onPick={choose} money={usd} />}</section>
     <Desk {...talk} send={toCoach} />
@@ -96,21 +106,31 @@ function Overview({ a, status, connect, leave, upload, forget, busy, go, open, s
       <details><summary>What news would move its shares?</summary><ul className="moves">{t.events.map(([h, m]) => <li key={h}><b className={m < 0 ? 'dn' : 'up'}>{m < 0 ? '▼ Down' : '▲ Up'}</b>{local(h)}</li>)}</ul><p className="fine">Example headlines about the industry, not real news.</p></details></div>
       <Receipt key={c.name} type={c.type} amount={Math.max(1, c.monthly)} /></section>}
     {a.companies.length > 1 && <Keepers a={a} />}
+    {(a.own?.holdings.length > 0 || a.own?.state === 'ask') && <Owned {...{ a, mine, toCoach, connect, busy }} more={() => go('technical')} />}
     <Tune {...{ a, me, tune }} />
     <section className="trail"><header><h2>{next ? (name ? `${name}, this path is yours` : 'Your path to the stock market') : 'You finished the whole path!'}</h2><p>{n ? `${n} of ${all.length} lessons done` : 'Seven short lessons'}{a.companies.length ? `, written around the companies ${mine ? 'you pay' : 'this sample shopper pays'}` : ', each with something to try'}</p></header>
       <ol>{all.map((l, i) => { const d = progress.lessons[l.id]; return <li key={l.id}><button className={d ? 'done' : l === next ? 'now' : ''} onClick={() => open(l.id)}><i><Spot id={l.id} /><em>{d ? <Icon name="check" size={18} /> : i + 1}</em></i><b>{l.title}</b><small>{d ? 'Done' : l === next ? `${n ? 'Next' : 'Start here'}, ${l.time}` : l.time}</small></button></li>; })}</ol></section>
     <section className="arcade"><h2>Learn it by playing</h2><div className="games mini">{blurbs(a, me, name).map(([id, n, d]) => <button key={id} className={`poster ${id}`} onClick={() => setGame(id)}><span><b>{n}</b>{d}</span></button>)}</div></section>
-    {place.provider === 'upload' ? <Statement {...{ a, mine, place, status, upload, forget, busy }} /> : <section className="bank"><Paper /><div>{status.linked ? <><h2>Your bank is connected</h2><p>{mine && `We read ${a.count} transactions from the last ${a.months} months. `}This app can only look. It cannot move money.</p></> : <><h2>Want to see your own street?</h2><p>Connect a bank through Plaid and the shops become yours. We never see your bank password, and we cannot move money.</p></>}</div>
-      <div>{status.linked ? <button className="btn ghost" disabled={!!busy} onClick={leave}>Disconnect and delete</button> : status.plaid && status.accounts ? <button className="btn" disabled={!!busy} onClick={connect}>{status.user ? 'Connect my bank' : 'Create an account to connect'}</button> : <p><b>{PREVIEW ? 'Not available in this preview' : 'Coming soon'}</b></p>}</div></section>}
+    {place.provider === 'upload' ? <Statement {...{ a, mine, place, status, upload, forget, busy }} /> : <section className="bank"><Paper /><div>{status.linked ? <><h2>{status.banks > 1 ? `${status.banks} banks are connected` : 'Your bank is connected'}</h2><p>{mine && `We read ${a.count} transactions from the last ${a.months} months${a.own?.holdings.length ? ` and ${a.own.holdings.length} investments` : ''}. `}Is your money in more than one place? Add another bank or investment account. This app can only look. It cannot move money.</p></> : <><h2>Want to see your own street?</h2><p>Connect a bank through Plaid and the shops become yours. We never see your bank password, and we cannot move money.</p></>}</div>
+      <div className="row">{status.linked ? <>{status.plaid && <button className="btn" disabled={!!busy} onClick={connect}>Add another account</button>}<button className="btn ghost" disabled={!!busy} onClick={leave}>{status.banks > 1 ? 'Disconnect all' : 'Disconnect and delete'}</button></> : status.plaid && status.accounts ? <button className="btn" disabled={!!busy} onClick={connect}>{status.user ? 'Connect my bank' : 'Create an account to connect'}</button> : <p><b>{PREVIEW ? 'Not available in this preview' : 'Coming soon'}</b></p>}</div></section>}
     <section className="basics"><p><b>Before investing real money:</b> {!unknown.includes('debt') && `${usd(a.cardDebt)} of card debt, `}{!unknown.includes('cash') && `cash for ${a.runway} months of needs, `}{a.left >= 0 ? `${usd(a.left)} left over each month` : `${usd(-a.left)} overspent each month`}.</p><button className="link" onClick={() => open('basics')}>What this means</button></section>
   </>;
+}
+
+// What someone already owns, next to what they pay.
+function Owned({ a, mine, toCoach, connect, busy, more }) {
+  const list = a.own.holdings; const all = list.reduce((n, h) => n + h.value, 0); const both = list.filter((h) => h.company && a.companies.some((c) => c.name === h.company)); const top = list[0];
+  if (!list.length) return <section className="owned"><h2>See what you own too</h2><p>Your bank needs your OK before we can read investments. Connect it again and tick your investment accounts.</p><button className="btn" disabled={!!busy} onClick={connect}>Connect again</button></section>;
+  return <section className="owned"><h2>{mine ? 'You already own a bit of the market' : 'Our sample shopper already owns a bit of the market'}</h2><p>{usd(all)} in all. {both.length ? `${mine ? 'You are' : 'They are'} a customer of ${both.map((h) => h.name).slice(0, 2).join(' and ')}, and a part owner too.` : `The biggest part, ${Math.round((top.value / all) * 100)}%, is in ${top.name}.`}</p>
+    <Bars label="What is owned, by value" rows={list.slice(0, 5).map((h) => ({ name: h.name, value: h.value, text: usd(h.value), tip: `${Math.round((h.value / all) * 100)}% of the total` }))} />
+    <div className="row"><button className="btn" onClick={() => toCoach('What do I already own?')}>Ask Penny what this means</button><button className="link" onClick={more}>See every number</button></div></section>;
 }
 
 // For countries where a new app cannot connect to banks directly.
 function Statement({ a, mine, place, status, upload, forget, busy }) {
   const file = <label className={`btn ${mine ? 'ghost' : ''}`} aria-disabled={!!busy}><input type="file" className="hide" accept=".csv,.txt,.tsv,text/csv,text/plain" disabled={!!busy} onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) upload(f); }} />{mine ? 'Use a newer statement' : 'Open my statement'}</label>;
   return <section className="bank"><Paper /><div>{mine ? <><h2>This street is yours</h2><p>It comes from {a.count} transactions in your statement. {status.user ? 'Only the totals and company names are saved in your account, encrypted.' : 'Nothing was saved, so it goes away when you close or reload this page.'}</p></>
-    : <><h2>Want to see your own street?</h2><p>On your bank’s website in {place.name}, download about three months of transactions as a CSV file, then open it here. The file is read on this device and never uploaded. {status.accounts && (status.user ? 'We save only totals and the names of well-known companies.' : 'Sign in first if you want to keep the result.')}</p></>}</div>
+    : <><h2>Want to see your own street?</h2><p>On your bank’s website in {place.name}, download up to a year of transactions as a CSV file, then open it here. The file is read on this device and never uploaded. {status.accounts && (status.user ? 'We save only totals and the names of well-known companies.' : 'Sign in first if you want to keep the result.')}</p></>}</div>
     <div className="row">{file}{mine && <button className="btn ghost" disabled={!!busy} onClick={forget}>Delete my results</button>}</div></section>;
 }
 
