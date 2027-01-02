@@ -66,7 +66,7 @@ function App() {
   const talk = { agent, a, status, progress, me, name, mark, run, signIn: status?.aiAvailable && !status.user ? () => { setSide(false); toAccount('Sign in to use Penny’s AI.'); } : null };
 
   if (!a) return <main className="wait" role="status">{error ? <><p>{error}</p><button className="btn" onClick={() => { setError(''); refresh().catch((e) => setError(e.message)); }}>Try again</button></> : <><Penny size={110} />Opening the shops on your street</>}</main>;
-  if (game) { const G = GAMES[game]; return <Suspense fallback={<main className="wait"><Penny size={110} />Getting your game ready</main>}><G {...{ a, me, name }} focus={focus} onExit={() => setGame(null)} onAsk={toCoach} onDone={(v) => save((p) => ({ [game]: Math.max(p[game] || 0, Math.round(v)) }))} /></Suspense>; }
+  if (game) { const G = GAMES[game]; return <Suspense fallback={<main className="wait"><Penny size={110} />Getting your game ready</main>}><G {...{ a, me, name }} best={progress[game]} focus={focus} onExit={() => setGame(null)} onAsk={toCoach} onDone={(v) => save((p) => ({ [game]: Math.max(p[game] || 0, Math.round(v)) }))} /></Suspense>; }
 
   const tabs = [['overview', 'Home'], ['learn', 'Lessons'], ['play', 'Games'], ['technical', 'Technical'], ['coach', 'Ask Penny']];
   return <>

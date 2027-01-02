@@ -84,6 +84,8 @@ Every figure in one place: net worth and how it changed, a six month outlook, wh
 - **Goal, level and favourite company:** picked by the learner, saved with their progress. The goal decides what Technical leads with (`ORDER` in `src/Technical.jsx`), Penny's plan and what the AI leans towards (`shared/goals.js`). The level decides whether a figure is explained in a sentence or as a formula.
 - **Facts about one person:** `facts` and `aimFor` in `shared/personal.js` use how often they visit, the usual weekday, changes in the last 30 days, and companies they both pay and own. Visits and weekdays stay on their own pages and are not sent to the AI.
 
+- **Games** (`shared/play.js`, `shared/decisions.js`): the learner picks a shop and city districts from companies they pay. What happens to the shop follows their weekday, visits and recent changes. The city can start with their real investment mix, and beginners get a clue with each story. Money Drive swaps in questions from their own companies, cash and holdings, in an order set by their goal, and brings others on the next drive.
+
 ## Banks and investments
 
 - A person can connect several banks or brokers (8 at most). Connecting the same one again replaces it, so nothing is counted twice.

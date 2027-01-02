@@ -12,21 +12,21 @@ export const shopFor = (a, me = {}) => [...a.companies].sort((x, y) => (y.name =
 export const SHARES = 100000;
 export const START = { quality: 3, staff: 3, ads: 2000 };
 
-export function newShop(type, seed) { return { type, cash: 20000, q: 0, rep: 3, stores: 1, noise: Array.from({ length: 8 }, rng(seed)), listed: false, owned: 1, price: 0, multiple: 15, last: null, history: [] }; }
+export function newShop(type, seed, events = []) { return { type, events, cash: 20000, q: 0, rep: 3, stores: 1, noise: Array.from({ length: 8 }, rng(seed)), listed: false, owned: 1, price: 0, multiple: 15, last: null, history: [] }; }
 
 export function runQuarter(s, plan) {
-  const t = SHOPS[s.type]; const st = s.stores;
+  const t = SHOPS[s.type]; const st = s.stores; const ev = s.events?.[s.q] || {};
   // Reputation follows quality slowly, so cutting corners costs you later.
   const rep = s.rep + (plan.quality - s.rep) * 0.5;
-  const demand = Math.round(t.base * st ** 0.92 * (plan.price / t.price) ** -t.elastic * (0.49 + 0.17 * rep) * (0.86 + 0.34 * (1 - Math.exp(-plan.ads / (3500 * st)))) * (0.95 + s.noise[s.q] * 0.1));
+  const demand = Math.round(t.base * st ** 0.92 * (plan.price / t.price) ** -t.elastic * (0.49 + 0.17 * rep) * (0.86 + 0.34 * (1 - Math.exp(-plan.ads / (3500 * st)))) * (0.95 + s.noise[s.q] * 0.1) * (ev.demand || 1));
   const capacity = plan.staff * t.cap;
   const sold = Math.min(demand, capacity);
   const sales = sold * plan.price;
-  const goods = sold * t.cost * (0.79 + 0.07 * plan.quality);
+  const goods = sold * t.cost * (0.79 + 0.07 * plan.quality) * (ev.cost || 1);
   const staff = plan.staff * t.wage; const rent = t.rent * st; const ads = plan.ads;
   const profit = sales - goods - staff - rent - ads;
   const r = { demand, capacity, sold, sales, goods, staff, rent, ads, profit, lost: demand - sold };
-  const n = { ...s, q: s.q + 1, rep, cash: s.cash + profit, last: r, history: [...s.history, { profit, price: s.price }] };
+  const n = { ...s, q: s.q + 1, rep, cash: s.cash + profit, last: r, history: [...s.history, { profit, sales, price: s.price }] };
   if (s.listed) {
     const hoped = s.hoped; const surprise = (profit - hoped) / Math.max(4000, Math.abs(hoped));
     n.multiple = Math.max(9, Math.min(24, s.multiple * (1 + Math.max(-0.25, Math.min(0.2, surprise * 0.5)))));
