@@ -1,5 +1,6 @@
 import { findCompanies, findPlaces, TYPES } from './business.js';
 import { KINDS, readInvestments } from './investments.js';
+import { GOALS } from './goals.js';
 import { moneyIn, regionOf } from './region.js';
 
 const DAY = 86400000;
@@ -123,7 +124,7 @@ export function analyze({ accounts = [], transactions = [], source, region, tota
     source, region: place.id, unknown, months: Math.round(months * 10) / 10, count: totals?.count || rows.length,
     income: r0(income), spending, needs, wants, left, saving: r0(saving),
     cash: r0(cash), cardDebt: r0(cardDebt), invested: r0(invested || held),
-    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id), categories, subscriptions, subsTotal: r0(subsTotal), insights, flow, bills, accounts: totals ? 1 : accounts.length,
+    runway: Math.round(runway * 10) / 10, companies: totals?.companies || findCompanies(rows, months, place.id, now), categories, subscriptions, subsTotal: r0(subsTotal), insights, flow, bills, accounts: totals ? 1 : accounts.length,
     places: totals ? [] : findPlaces(rows, months, place.id, LABELS), own,
   };
 }
@@ -137,6 +138,7 @@ export function aiSummary(a, progress) {
   return {
     ...(me.level != null && { learner_level: ['new to shares', 'knows a bit about shares', 'fairly confident about shares'][me.level] }),
     ...(a.companies.some((c) => c.name === me.star) && { most_curious_about: me.star }),
+    ...(Object.hasOwn(GOALS, me.goal) && { their_goal: GOALS[me.goal] }),
     ...(done.length && { lessons_finished: done.map((id) => TOPICS[id]).filter(Boolean) }),
     ...(me.missed?.length && { topics_they_found_hard: [...new Set(me.missed.map((id) => TOPICS[id.slice(0, -1)]))].filter(Boolean) }),
     country: place.name, currency: place.money,

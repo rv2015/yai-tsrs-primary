@@ -1,5 +1,6 @@
 // What Penny can do. Each tool reads the learner's own data or asks the app to do something, and nothing here can move money.
 // The AI chooses tools by name. The built-in guide in agent.js uses the same ones when there is no AI.
+import { FITS } from './goals.js';
 import { KINDS } from './investments.js';
 import { TOPICS } from './analysis.js';
 import { profitShare, TYPES } from './business.js';
@@ -96,12 +97,12 @@ export const TOOLS = {
 
 // What to do next, best first. Steps tick themselves off from real progress.
 export function makePlan(a, p = {}) {
-  const me = p.me || {}; const next = LESSONS.filter((id) => !p.lessons?.[id]).slice(0, 2); const n = me.missed?.length || 0;
-  const game = Object.keys(GAMES).find((g) => !p[g]);
+  const me = p.me || {}; const [fit, play] = FITS[me.goal] || [[], null]; const next = [...new Set([...fit, ...LESSONS])].filter((id) => !p.lessons?.[id]).slice(0, 2); const n = me.missed?.length || 0;
+  const game = [play, ...Object.keys(GAMES)].find((g) => g && !p[g]);
   return [
     (me.level == null || (a.companies.length > 0 && !me.star)) && { id: 'setup', text: 'Tell me what you know', why: 'Two taps, and every lesson fits you' },
     n > 0 && { id: 'review', text: `Try ${n === 1 ? 'a question' : `${n} questions`} again`, why: 'These tripped you up last time' },
-    next[0] && { id: `lesson:${next[0]}`, text: `Learn about ${title(next[0])}`, why: 'Your next lesson' },
+    next[0] && { id: `lesson:${next[0]}`, text: `Learn about ${title(next[0])}`, why: fit.includes(next[0]) ? 'Fits your goal' : 'Your next lesson' },
     game && { id: `game:${game}`, text: `Play ${GAMES[game]}`, why: { shop: 'See profit from the owner’s side', city: 'Practise reading the news', drive: 'Practise the basics first' }[game] },
     next[1] && { id: `lesson:${next[1]}`, text: `Learn about ${title(next[1])}`, why: 'Then this one' },
   ].filter(Boolean).slice(0, 3);

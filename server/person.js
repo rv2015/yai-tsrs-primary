@@ -12,7 +12,7 @@ import { open, seal } from './vault.js';
 const HOUR = 3600e3;
 const FRESH = 12 * HOUR;
 const MAX_BANKS = 8;
-const SHAPE = 3; // raise this when saved results gain new parts
+const SHAPE = 4; // raise this when saved results gain new parts
 const UNUSED = 90 * 24 * HOUR;
 
 // One object per person: their bank connection, results and game progress. Nobody else's data is in here.

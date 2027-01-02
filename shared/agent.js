@@ -1,6 +1,6 @@
 import { checks, companiesIn, owns, TOOLS } from './agent-tools.js';
 import { profitShare, TYPES } from './business.js';
-import { kept, nick } from './personal.js';
+import { facts, kept, nick } from './personal.js';
 import { moneyIn, regionOf, wordsIn } from './region.js';
 
 const ROUNDS = 4;
@@ -135,5 +135,6 @@ export function notices(a, progress) {
   if (own.length) list.unshift({ text: both ? `You pay ${both.name} and own a piece of it too.` : `${Math.round((own[0].value / all) * 100)}% of what you own is in ${own[0].name}.`, ask: 'What do I already own?' });
   if (!a.unknown?.includes('debt') && a.cardDebt > 0) list.push({ text: `${$(a.cardDebt)} of card debt usually comes before investing.`, ask: 'Am I ready to invest?' });
   else if (a.left > 0) list.push({ text: `About ${$(a.left)} is left over in a usual month.`, ask: `What if I invest ${$(Math.max(1, Math.round(a.left / 4)))} a month for 20 years?` });
+  const mine = facts(a, progress?.me).find((x) => x.id === 'moved' || x.id === 'often'); if (mine) list.splice(own.length || n ? 1 : 0, 0, { text: `${mine.title}. ${mine.text.split('. ')[0]}.`, ask: mine.ask });
   return list.slice(0, 4);
 }

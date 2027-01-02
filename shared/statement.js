@@ -142,7 +142,7 @@ export function readStatement(text, regionId) {
 // What a signed-in person's browser sends to keep: rounded totals and recognised company names.
 export const pack = (a) => ({
   region: a.region, months: a.months, count: a.count, income: a.income, saving: a.saving, cash: a.unknown.includes('cash') ? null : a.cash,
-  categories: Object.fromEntries(a.categories.map((c) => [c.id, c.monthly])), companies: a.companies.map(({ name, monthly, visits }) => ({ name, monthly, visits })),
+  categories: Object.fromEntries(a.categories.map((c) => [c.id, c.monthly])), companies: a.companies.map(({ name, monthly, visits, recent, times, day }) => ({ name, monthly, visits, recent, times, day })),
   subscriptions: a.subscriptions, flow: a.flow, bills: a.bills,
   detail: Object.fromEntries(a.categories.map((c) => [c.id, [c.count, c.recent]])),
 });
@@ -153,7 +153,7 @@ export function unpack(p) {
   const num = (v, max = 1e11) => (Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : 0); const whole = (v, max) => Math.round(num(v, max));
   const count = whole(p.count, 1e5); if (!count) return null;
   const list = companiesFor(r.id); const seen = new Set(); const named = (x, make) => (Array.isArray(x) ? x.slice(0, 60) : []).flatMap((c) => { const k = list.find((y) => y.name === c?.name); return k ? [make(k, c)] : []; });
-  const companies = named(p.companies, (k, c) => ({ name: k.name, ticker: k.ticker, type: k.type, note: k.note, monthly: whole(c.monthly), visits: Math.max(1, whole(c.visits, 1000)) })).filter((c) => !seen.has(c.name) && seen.add(c.name));
+  const companies = named(p.companies, (k, c) => ({ name: k.name, ticker: k.ticker, type: k.type, note: k.note, monthly: whole(c.monthly), visits: Math.max(1, whole(c.visits, 1000)), ...(Number.isFinite(c.recent) && { recent: whole(c.recent), times: whole(c.times, 1000) }), ...([0, 1, 2, 3, 4, 5, 6].includes(c.day) && { day: c.day }) })).filter((c) => !seen.has(c.name) && seen.add(c.name));
   const totals = Object.fromEntries(Object.keys(LABELS).map((id) => [id, whole(p.categories?.[id])]));
   const subscriptions = named(p.subscriptions, (k, c) => ({ name: k.name, monthly: Math.round(num(c.monthly) * 100) / 100 }));
   const flow = (Array.isArray(p.flow) ? p.flow.slice(0, 12) : []).map((f) => ({ in: whole(f?.in), out: whole(f?.out) }));
