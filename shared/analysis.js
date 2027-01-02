@@ -11,7 +11,7 @@ export const LABELS = {
   dining: 'Eating out', shopping: 'Shopping', fun: 'Entertainment', travel: 'Travel', personal: 'Personal care',
   fees: 'Fees and interest', other: 'Everything else',
 };
-const TOPICS = { share: 'owning shares', business: 'sales, costs and profit', price: 'what moves share prices', market: 'how exchanges work', read: 'reading company reports', spread: 'diversification and index funds', basics: 'being ready to invest' };
+export const TOPICS = { share: 'owning shares', business: 'sales, costs and profit', price: 'what moves share prices', market: 'how exchanges work', read: 'reading company reports', spread: 'diversification and index funds', basics: 'being ready to invest' };
 const GROUP = {
   housing: 'needs', groceries: 'needs', transport: 'needs', health: 'needs', debt: 'needs', fees: 'needs',
   dining: 'wants', shopping: 'wants', fun: 'wants', travel: 'wants', personal: 'wants', other: 'wants',

@@ -3,7 +3,7 @@ import { evictAllDurableObjects, runDurableObjectAlarm, runInDurableObject } fro
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 const O = 'https://app.test'; const PW = 'correct horse battery';
-const real = globalThis.fetch; let sent; let removed; let plaidFails;
+const real = globalThis.fetch; let sent; let removed; let plaidFails; let aiSays = [];
 beforeAll(() => {
   globalThis.fetch = async (url, opt) => { // fake Plaid and AI
     url = String(url); const body = JSON.parse(opt.body); const ok = (j, status = 200) => Response.json(j, { status });
@@ -17,7 +17,7 @@ beforeAll(() => {
     }
     if (url.endsWith('/accounts/get')) return ok({ accounts: [{ type: 'depository', name: 'My Acct', balances: { current: 10 } }] });
     if (url.endsWith('/item/remove')) { removed.push(body.access_token); return ok({}); }
-    if (url === 'https://ai.test/v1/chat/completions') { sent = opt.body; return ok({ choices: [{ message: { content: 'Hello — there' } }] }); }
+    if (url === 'https://ai.test/v1/chat/completions') { sent = opt.body; return ok({ choices: [{ message: { content: aiSays.shift() ?? 'Hello — there' } }] }); }
     throw new Error('unexpected ' + url);
   };
 });
@@ -78,6 +78,11 @@ test('bank data belongs to one account, is encrypted, and is never exposed', asy
   const q = { messages: [{ role: 'user', content: 'Hi' }] };
   expect((await call('/api/coach', { body: q, cookie: a })).status).toBe(403);
   expect((await (await call('/api/coach', { body: { ...q, consent: true }, cookie: a })).json()).answer).toBe('Hello, there');
+  aiSays = ['{"use":[{"tool":"set_level","with":{"level":2}}]}', '{"say":"Done"}'];
+  expect(await (await call('/api/coach', { body: { ...q, consent: true, at: 'price' }, cookie: a })).json()).toMatchObject({ answer: 'Done', set: { level: 2 }, steps: ["Set your lessons to “Fairly confident”"] });
+  expect(sent).toContain('Tool results');
+  expect(sent).toContain('lesson on what moves share prices');
+  for (const secret of ['Sam', '@example.com', 'access-SECRET']) expect(sent).not.toContain(secret);
   expect(sent).not.toMatch(/SECRET|PrivateShop|My Acct|a@example|Sam/);
 
   // A bank outage shows the last results, and an unused bank is disconnected.

@@ -1,8 +1,8 @@
+import { runAgent } from '../shared/agent.js';
 import { aiSummary, analyze } from '../shared/analysis.js';
-import { profitShare, TYPES } from '../shared/business.js';
-import { SYSTEM } from '../shared/coach-prompt.js';
+import { brief } from '../shared/coach-prompt.js';
 import { demoData } from '../shared/demo.js';
-import { local, regionOf, REGIONS } from '../shared/region.js';
+import { REGIONS } from '../shared/region.js';
 import { pack, readStatement } from '../shared/statement.js';
 
 export const PREVIEW = import.meta.env.MODE === 'preview';
@@ -53,13 +53,10 @@ export const changePassword = (currentPassword, newPassword) => auth('change-pas
 export const deleteAccount = (password) => auth('delete-user', { password });
 export const saveProgress = (p) => call('/api/progress', p);
 export const disconnect = () => call('/api/disconnect', {});
-export async function askCoach(a, messages, progress) {
-  if (!PREVIEW) return (await call('/api/coach', { consent: true, messages, region: a.region })).answer;
-  const talk = messages.map((m) => `${m.role === 'user' ? 'Learner' : 'Coach'}: ${m.content}`).join('\n\n');
-  try {
-    const { text } = await sample(`${SYSTEM}\n\nLearner's rounded monthly data (${regionOf(a.region).money}): ${JSON.stringify(aiSummary(a, progress))}\n\nConversation so far:\n${talk}\n\nWrite only the coach's next reply.`, { cache: false });
-    return text.replace(/\s*—\s*/g, ', ');
-  } catch (e) { throw new Error(e?.code === 'rate_limited' ? 'The coach needs a short break. Try again in a minute.' : 'The coach could not answer. Please try again.'); }
+export async function askCoach(a, messages, progress, at) {
+  if (!PREVIEW) return call('/api/coach', { consent: true, messages, region: a.region, at });
+  const ask = async (talk) => (await sample(`${brief(aiSummary(a, progress), at)}\n\nConversation so far:\n${talk.map((m) => `${m.role === 'user' ? 'Learner or app' : 'You'}: ${m.content}`).join('\n\n')}\n\nWrite only your next JSON object.`, { cache: false })).text;
+  try { return await runAgent(ask, a, progress, messages); } catch (e) { throw new Error(e?.code === 'rate_limited' ? 'Penny needs a short break. Try again in a minute.' : 'Penny could not answer. Please try again.'); }
 }
 
 const LINK = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
@@ -81,14 +78,4 @@ export async function connectBank() {
     });
     h.open();
   });
-}
-
-// Used when no AI model is configured. Shown to the learner as built-in tips, not as AI.
-export function builtInTip(q, a) {
-  const t = q.toLowerCase();
-  const c = a.companies.find((x) => t.includes(x.name.toLowerCase())) || (/make money|business|profit/.test(t) && a.companies[0]);
-  if (c) { const b = TYPES[c.type]; return local(`${c.name}: ${b.how} ${c.note} In a typical ${b.noun}, the biggest cost is ${b.split[0][0].toLowerCase()}, around $${b.split[0][1]} of every $100, and about $${profitShare(c.type)} is left as profit. What do you think would happen to that profit if its biggest cost went up?`); }
-  if (/good news|fall|drop|price|move/.test(t)) return 'A share price already includes what buyers expect. If they hoped for great results and get only good ones, the price can fall. Try the share price lab in Lessons to see it happen.';
-  if (/index|fund|start|invest/.test(t)) return `An index fund owns a little of hundreds of companies, so one failure hurts less. It can still lose value. ${a.cardDebt ? 'Expensive card debt and an emergency fund usually come first.' : 'Keep an emergency fund first.'}`;
-  return 'Ask how a company you buy from makes money, why share prices move, or what an index fund is.';
 }
